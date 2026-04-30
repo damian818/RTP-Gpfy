@@ -6,16 +6,15 @@ export const api = {
     try {
       const { data, error } = await supabase
         .from('app_state')
-        .select('*')
+        .select('team, projects, matrix')
         .eq('id', 1)
-        .single();
+        .maybeSingle();
 
-      if (error) {
-        if (error.code === 'PGRST116') {
-          // No data yet, return defaults or empty
-          return { team: [], projects: [], matrix: [] };
-        }
-        throw error;
+      if (error) throw error;
+
+      if (!data) {
+        console.log('No data found in Supabase for id: 1. Returning empty state.');
+        return { team: [], projects: [], matrix: [] };
       }
 
       return {
@@ -24,8 +23,7 @@ export const api = {
         matrix: data.matrix || []
       };
     } catch (error) {
-      console.error('Error fetching from Supabase:', error);
-      // Fallback to local if needed or just throw
+      console.error('Detailed Supabase Error:', error);
       throw error;
     }
   },
