@@ -31,7 +31,18 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ team, projects, matrix }),
       });
-      if (!res.ok) throw new Error('Failed to save to server');
+      
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        console.error('Save API failure details:', {
+          status: res.status,
+          statusText: res.statusText,
+          errData
+        });
+        const errorMessage = errData.error || errData.message || `Server error (${res.status}): ${res.statusText}`;
+        throw new Error(errorMessage);
+      }
+      
       const result = await res.json();
       return result.success;
     } catch (error) {

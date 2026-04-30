@@ -8,13 +8,22 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
 
 if (!supabaseUrl || !supabaseKey) {
   console.error('Supabase credentials missing in server environment!');
 }
 
 const supabase = createClient(supabaseUrl || '', supabaseKey || '');
+
+// Test connection on startup
+supabase.from('app_state').select('id').limit(1).then(({ data, error }) => {
+  if (error) {
+    console.error('Supabase connection test failed:', error.message);
+  } else {
+    console.log('Supabase connection test successful.');
+  }
+});
 
 async function startServer() {
   const app = express();
@@ -26,23 +35,41 @@ async function startServer() {
   // Supabase API routes
   app.get('/api/data', async (req, res) => {
     try {
+      if (!supabaseUrl || !supabaseKey) {
+        return res.status(500).json({ error: 'Supabase configuration missing', details: 'VITE_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY not set' });
+      }
+
+      console.log('GET /api/data - Fetching from Supabase...');
       const { data, error } = await supabase
         .from('app_state')
         .select('team, projects, matrix')
         .eq('id', 1)
         .maybeSingle();
 
-      if (error) throw error;
+      if (error) {
+        console.error('Supabase GET Error:', error);
+        return res.status(400).json({ 
+          error: 'Supabase Error',
+          message: error.message, 
+          details: error.details 
+        });
+      }
       res.json(data || { team: [], projects: [], matrix: [] });
-    } catch (error) {
-      console.error('Server error fetching Supabase data:', error);
-      res.status(500).json({ error: 'Failed to fetch data from Supabase' });
+    } catch (error: any) {
+      console.error('Server GET Exception:', error);
+      res.status(500).json({ error: 'Internal Server Error', message: error.message });
     }
   });
 
   app.post('/api/save', async (req, res) => {
     try {
+      if (!supabaseUrl || !supabaseKey) {
+        return res.status(500).json({ error: 'Supabase configuration missing' });
+      }
+
       const { team, projects, matrix } = req.body;
+      console.log('POST /api/save - Saving data to Supabase...', { teamSize: team?.length });
+
       const { error } = await supabase
         .from('app_state')
         .upsert({ 
@@ -53,11 +80,20 @@ async function startServer() {
           updated_at: new Date().toISOString()
         }, { onConflict: 'id' });
 
-      if (error) throw error;
+      if (error) {
+        console.error('Supabase POST Error:', error);
+        return res.status(error.code === 'PGRST116' ? 404 : 400).json({ 
+          error: 'Supabase Save Error',
+          message: error.message, 
+          details: error.details,
+          hint: error.hint
+        });
+      }
+      console.log('POST /api/save - Success');
       res.json({ success: true });
-    } catch (error) {
-      console.error('Server error saving to Supabase:', error);
-      res.status(500).json({ error: 'Failed to save data to Supabase' });
+    } catch (error: any) {
+      console.error('Server POST Exception:', error);
+      res.status(500).json({ error: 'Internal Server Error', message: error.message });
     }
   });
 
