@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { TeamMember, Role } from '../types';
-import { Plus, Trash2, Save, AlertCircle, Loader2, Search } from 'lucide-react';
+import { Plus, Trash2, Save, AlertCircle, Loader2, Search, Upload, Download } from 'lucide-react';
 
 export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembers: TeamMember[], onUpdateTeam: (t: TeamMember[]) => void, isSaving?: boolean }) {
   const [localTeam, setLocalTeam] = useState<TeamMember[]>(teamMembers);
@@ -33,6 +33,19 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       });
   }, [localTeam, searchQuery, filterRole, sortDirection]);
 
+  // Sync with main state automatically (Debounced)
+  useEffect(() => {
+    // Skip the first render sync to avoid circular updates or early saves
+    const timer = setTimeout(() => {
+      // Basic validation check before committing to parent
+      const isValid = localTeam.every(t => t.name && t.name.trim() !== '');
+      if (isValid && JSON.stringify(localTeam) !== JSON.stringify(teamMembers)) {
+        onUpdateTeam(localTeam);
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [localTeam, onUpdateTeam, teamMembers]);
+
   const handleUpdate = (id: string, field: keyof TeamMember, value: string) => {
     setLocalTeam(prev => prev.map(t => t.id === id ? { ...t, [field]: value } : t));
     if (error) setError(null);
@@ -59,6 +72,101 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
     if (error) setError(null);
   };
 
+  const downloadTemplate = () => {
+    const headers = ['Name', 'Role (PM or FA)'];
+    const row = ['"John Doe"', '"PM"'];
+    const csvContent = [headers.join(','), row.join(',')].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', 'team_roster_template.csv');
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target?.result as string;
+        
+        const parseCSV = (csvText: string) => {
+          const rows = [];
+          let currentRow = [];
+          let currentCell = '';
+          let inQuotes = false;
+          for (let i = 0; i < csvText.length; i++) {
+            const char = csvText[i];
+            const nextChar = csvText[i + 1];
+            if (char === '"') {
+              if (inQuotes && nextChar === '"') { currentCell += '"'; i++; }
+              else inQuotes = !inQuotes;
+            } else if (char === ',' && !inQuotes) {
+              currentRow.push(currentCell.trim());
+              currentCell = '';
+            } else if ((char === '\n' || char === '\r') && !inQuotes) {
+              if (currentCell !== '' || currentRow.length > 0) {
+                currentRow.push(currentCell.trim());
+                rows.push(currentRow);
+                currentRow = [];
+                currentCell = '';
+              }
+              if (char === '\r' && nextChar === '\n') i++;
+            } else {
+              currentCell += char;
+            }
+          }
+          if (currentCell !== '' || currentRow.length > 0) {
+            currentRow.push(currentCell.trim());
+            rows.push(currentRow);
+          }
+          return rows;
+        };
+
+        const rows = parseCSV(text);
+        if (rows.length <= 1) return;
+        
+        const headers = rows[0].map(h => h.toLowerCase().trim());
+        const currentBatch = [...localTeam];
+
+        for (let i = 1; i < rows.length; i++) {
+          const vals = rows[i];
+          const member: TeamMember = {
+            id: `u${Math.random().toString(36).substr(2, 9)}`,
+            name: 'New Member',
+            roles: []
+          };
+
+          headers.forEach((h, idx) => {
+            const val = vals[idx];
+            if (!val) return;
+            if (h === 'name') member.name = val;
+            if (h === 'role') {
+              if (val.toUpperCase().includes('PM')) member.roles.push('PM');
+              if (val.toUpperCase().includes('FA')) member.roles.push('FA');
+            }
+          });
+
+          if (member.roles.length === 0) member.roles = ['PM'];
+          currentBatch.push(member);
+        }
+
+        setLocalTeam(currentBatch);
+        setError(null);
+      } catch (err) {
+        setError('Failed to parse CSV file.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
   const handleDelete = (id: string) => {
     setLocalTeam(prev => prev.filter(t => t.id !== id));
     if (error) setError(null);
@@ -82,18 +190,36 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
     <div className="w-full text-sm">
       <div className="flex flex-col gap-3 mb-4">
         <div className="flex justify-between items-start">
-          <div className="flex gap-2 items-center">
+          <div className="flex gap-2 items-center flex-wrap">
             <button onClick={handleAdd} className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors">
               <Plus size={14} /> Add Member
             </button>
-            <button 
-              onClick={handleSave} 
-              disabled={isSaving}
-              className="flex items-center gap-1 text-xs bg-cyan-600 text-white px-2 py-1 rounded hover:bg-cyan-500 transition-colors shadow-[0_0_10px_rgba(8,145,178,0.2)] disabled:opacity-50 font-bold"
-            >
-              {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              {isSaving ? 'Syncing...' : 'Save Changes'}
-            </button>
+            <div className="flex items-center">
+              <label className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded-l hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer border-r-0">
+                <Upload size={14} /> Import CSV
+                <input type="file" accept=".csv" className="hidden" onChange={handleFileUpload} />
+              </label>
+              <button 
+                onClick={downloadTemplate} 
+                title="Download CSV Template"
+                className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded-r hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-cyan-600 transition-colors border-l"
+              >
+                <Download size={14} />
+              </button>
+            </div>
+            <div className="flex items-center gap-2 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              {isSaving ? (
+                <div className="flex items-center gap-1.5 text-cyan-600 dark:text-cyan-400 font-bold text-xs">
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Syncing...</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-500 font-bold text-xs">
+                  <Save size={14} />
+                  <span>All Changes Saved</span>
+                </div>
+              )}
+            </div>
             {saveSuccess && <span className="text-sm text-emerald-500 font-bold ml-2 animate-pulse">Changes Saved!</span>}
           </div>
           {error && (

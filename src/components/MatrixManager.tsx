@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { StageStandard, StageName, ClientSize } from '../types';
 import { Save, AlertCircle, Plus, Trash2, Loader2, ChevronUp, ChevronDown } from 'lucide-react';
 
@@ -21,6 +21,23 @@ export function MatrixManager({ matrix, onUpdateMatrix, isSaving }: { matrix: St
     });
     return stages.map(name => ({ name, ...map.get(name)! }));
   }, [localMatrix]);
+
+  // Sync with main state automatically (Debounced)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      // Basic validation
+      const isValid = localMatrix.every(m => 
+        typeof m.expectedHoursPM === 'number' && !isNaN(m.expectedHoursPM) &&
+        typeof m.expectedHoursFA === 'number' && !isNaN(m.expectedHoursFA) &&
+        typeof m.avgDurationWeeks === 'number' && !isNaN(m.avgDurationWeeks)
+      );
+
+      if (isValid && JSON.stringify(localMatrix) !== JSON.stringify(matrix)) {
+        onUpdateMatrix(localMatrix);
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [localMatrix, onUpdateMatrix, matrix]);
 
   const handleUpdate = (id: string, field: keyof StageStandard, value: any) => {
     setLocalMatrix(prev => prev.map(m => m.id === id ? { ...m, [field]: value } : m));
@@ -90,14 +107,19 @@ export function MatrixManager({ matrix, onUpdateMatrix, isSaving }: { matrix: St
     <div className="w-full text-sm flex flex-col gap-3">
       <div className="flex justify-between items-start">
         <div className="flex gap-2 items-center">
-          <button 
-            onClick={handleSave} 
-            disabled={isSaving}
-            className="flex items-center gap-1 text-xs bg-cyan-600 text-white px-2 py-1 rounded hover:bg-cyan-500 transition-colors shadow-[0_0_10px_rgba(8,145,178,0.2)] disabled:opacity-50"
-          >
-            {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-            {isSaving ? 'Syncing...' : 'Save Changes'}
-          </button>
+          <div className="flex items-center gap-2 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            {isSaving ? (
+              <div className="flex items-center gap-1.5 text-cyan-600 dark:text-cyan-400 font-bold text-xs">
+                <Loader2 size={14} className="animate-spin" />
+                <span>Syncing...</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-500 font-bold text-xs">
+                <Save size={14} />
+                <span>Saved</span>
+              </div>
+            )}
+          </div>
           <button onClick={handleAddStage} className="flex items-center gap-1 text-xs bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-2 py-1 rounded hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors font-medium border border-slate-300 dark:border-slate-700">
             <Plus size={14} /> Add Stage
           </button>

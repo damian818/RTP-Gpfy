@@ -14,6 +14,23 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [error, setError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
   
+  // Sync with main state automatically (Debounced)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      // Basic validation
+      const isValidData = localProjects.every(p => 
+        p.name && p.name.trim() !== '' &&
+        p.pmId && p.faId &&
+        p.stageStartDate && isValid(new Date(p.stageStartDate))
+      );
+
+      if (isValidData && JSON.stringify(localProjects) !== JSON.stringify(projects)) {
+        onUpdateProjects(localProjects);
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [localProjects, onUpdateProjects, projects]);
+
   // Filtering & Sorting State
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStage, setFilterStage] = useState<string>('All Stages');
@@ -184,8 +201,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   };
 
   const downloadTemplate = () => {
-    const headers = ['Project Name', 'PM Name', 'FA Name', 'Client Size (Enterprise or Mid-Market)', 'Stage', 'Integration Type (GPFY Integration or Customer Integration or Mixed Integration)', 'Stage Start Date (YYYY-MM-DD)'];
-    const row = ['Example Project', '', '', 'Mid-Market', 'Initial', 'Mixed Integration', format(new Date(), 'yyyy-MM-dd')];
+    const headers = ['Project Name', 'PM Name', 'FA Name', 'Client Size', 'Stage', 'Integration Type', 'Stage Start Date'];
+    const row = ['"Example Project"', '"John Doe"', '"Jane Smith"', '"Mid-Market"', '"Initial"', '"Mixed Integration"', format(new Date(), 'yyyy-MM-dd')];
     const csvContent = [headers.join(','), row.join(',')].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
@@ -206,15 +223,55 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     reader.onload = (event) => {
       try {
         const text = event.target?.result as string;
-        const lines = text.split('\n').filter(l => l.trim().length > 0);
-        if (lines.length <= 1) return;
         
-        const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
-        const newProjects: Project[] = [];
+        // Robust CSV Parser (handles quotes and commas in values)
+        const parseCSV = (csvText: string) => {
+          const rows = [];
+          let currentRow = [];
+          let currentCell = '';
+          let inQuotes = false;
+          
+          for (let i = 0; i < csvText.length; i++) {
+            const char = csvText[i];
+            const nextChar = csvText[i + 1];
+            
+            if (char === '"') {
+              if (inQuotes && nextChar === '"') {
+                currentCell += '"';
+                i++;
+              } else {
+                inQuotes = !inQuotes;
+              }
+            } else if (char === ',' && !inQuotes) {
+              currentRow.push(currentCell.trim());
+              currentCell = '';
+            } else if ((char === '\n' || char === '\r') && !inQuotes) {
+              if (currentCell !== '' || currentRow.length > 0) {
+                currentRow.push(currentCell.trim());
+                rows.push(currentRow);
+                currentRow = [];
+                currentCell = '';
+              }
+              if (char === '\r' && nextChar === '\n') i++;
+            } else {
+              currentCell += char;
+            }
+          }
+          if (currentCell !== '' || currentRow.length > 0) {
+            currentRow.push(currentCell.trim());
+            rows.push(currentRow);
+          }
+          return rows;
+        };
+
+        const rows = parseCSV(text);
+        if (rows.length <= 1) return;
+        
+        const headers = rows[0].map(h => h.toLowerCase().trim());
         const currentBatch = [...localProjects];
 
-        for (let i = 1; i < lines.length; i++) {
-          const vals = lines[i].split(',').map(v => v.trim());
+        for (let i = 1; i < rows.length; i++) {
+          const vals = rows[i];
           const proj: any = {
              id: `p${Math.random().toString(36).substr(2, 9)}`,
              name: 'Imported Project',
@@ -227,41 +284,39 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           headers.forEach((h, idx) => {
             const val = vals[idx];
             if (!val) return;
-            if (h.includes('name') || h.includes('project')) proj.name = val;
-            if (h.includes('pm')) {
-               const tm = teamMembers.find(t => t.name.toLowerCase() === val.toLowerCase());
+
+            // Prioritize specific fields to avoid name collisions
+            if (h === 'pm name' || h === 'pm') {
+               const tm = teamMembers.find(t => t.name.toLowerCase().trim() === val.toLowerCase().trim());
                if (tm) proj.pmId = tm.id;
-            }
-            if (h.includes('fa')) {
-               const tm = teamMembers.find(t => t.name.toLowerCase() === val.toLowerCase());
+            } else if (h === 'fa name' || h === 'fa') {
+               const tm = teamMembers.find(t => t.name.toLowerCase().trim() === val.toLowerCase().trim());
                if (tm) proj.faId = tm.id;
-            }
-            if (h.includes('size')) {
-              if (SIZES.includes(val as any)) proj.clientSize = val;
-            }
-            if (h.includes('stage') && !h.includes('date')) {
-              if (STAGES.includes(val as any)) proj.stage = val;
-            }
-            if (h.includes('integration') || h.includes('type')) {
-              if (TYPES.includes(val as any)) proj.integrationType = val;
-            }
-            if (h.includes('date')) {
-              const d = new Date(val);
-              if (isValid(d)) proj.stageStartDate = d.toISOString();
+            } else if (h === 'project name' || h === 'name') {
+               proj.name = val;
+            } else if (h.includes('size')) {
+               if (SIZES.includes(val as any)) proj.clientSize = val;
+            } else if (h === 'stage') {
+               if (STAGES.includes(val as any)) proj.stage = val;
+            } else if (h.includes('integration') || h.includes('type')) {
+               if (TYPES.includes(val as any)) proj.integrationType = val;
+            } else if (h.includes('date') || h.includes('start')) {
+               const d = new Date(val);
+               if (isValid(d)) proj.stageStartDate = d.toISOString();
             }
           });
 
           if (!proj.pmId) proj.pmId = getSuggestedMember(proj, 'PM');
           if (!proj.faId) proj.faId = getSuggestedMember(proj, 'FA');
           
-          currentBatch.push(proj);
-          newProjects.push(proj as Project);
+          currentBatch.push(proj as Project);
         }
 
         setLocalProjects(currentBatch);
         setError(null);
       } catch (err) {
-        setError('Failed to parse CSV block.');
+        console.error('CSV Import Error:', err);
+        setError('Failed to parse CSV file. Please ensure it follows the template.');
       }
     };
     reader.readAsText(file);
@@ -325,14 +380,19 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                 <Download size={14} />
               </button>
             </div>
-            <button 
-              onClick={handleSave} 
-              disabled={isSaving}
-              className="flex items-center gap-1 text-xs bg-cyan-600 text-white px-2 py-1 rounded hover:bg-cyan-500 transition-colors shadow-[0_0_10px_rgba(8,145,178,0.2)] disabled:opacity-50 font-bold"
-            >
-              {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              {isSaving ? 'Syncing...' : 'Save Changes'}
-            </button>
+            <div className="flex items-center gap-2 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              {isSaving ? (
+                <div className="flex items-center gap-1.5 text-cyan-600 dark:text-cyan-400 font-bold text-xs">
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Syncing...</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-500 font-bold text-xs">
+                  <Save size={14} />
+                  <span>All Changes Saved</span>
+                </div>
+              )}
+            </div>
             {saveSuccess && <span className="text-sm text-emerald-500 font-bold ml-2 animate-pulse">Changes Saved!</span>}
           </div>
           {error && (

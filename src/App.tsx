@@ -83,11 +83,14 @@ function KPICard({ title, value, label, drillDown, icon, colorClass = "text-slat
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'projects' | 'matrix' | 'team' | 'settings'>('dashboard');
+  // States
   const [projects, setProjects] = useState<Project[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [matrix, setMatrix] = useState<StageStandard[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [isFirstLoad, setIsFirstLoad] = useState(true);
   const [isDarkMode, setIsDarkMode] = useState(true);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isDesktopSidebarCollapsed, setIsDesktopSidebarCollapsed] = useState(false);
@@ -159,7 +162,7 @@ export default function App() {
     handleUpdateProjects([newProj, ...projects]);
   };
 
-  // Persistence logic
+  // Persistence logic (Load)
   useEffect(() => {
     const loadData = async () => {
       try {
@@ -167,6 +170,8 @@ export default function App() {
         setProjects(data.projects);
         setTeam(data.team);
         setMatrix(data.matrix);
+        // Important: set isFirstLoad to false AFTER data is set to avoid immediate auto-save
+        setTimeout(() => setIsFirstLoad(false), 500);
       } catch (error) {
         console.error('Failed to load data:', error);
       } finally {
@@ -176,30 +181,38 @@ export default function App() {
     loadData();
   }, []);
 
-  const persist = async (updatedTeam: TeamMember[], updatedProjects: Project[], updatedMatrix: StageStandard[]) => {
-    setIsSaving(true);
-    try {
-      await api.saveData(updatedTeam, updatedProjects, updatedMatrix);
-    } catch (error) {
-      console.error('Failed to save data:', error);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  // Auto-save logic (Debounced)
+  useEffect(() => {
+    if (isFirstLoad || isLoading) return;
+
+    const timer = setTimeout(async () => {
+      setIsSaving(true);
+      try {
+        await api.saveData(team, projects, matrix);
+        setHasUnsavedChanges(false);
+      } catch (error) {
+        console.error('Auto-save failed:', error);
+      } finally {
+        setIsSaving(false);
+      }
+    }, 2000); // 2 second debounce for Supabase persistence
+
+    return () => clearTimeout(timer);
+  }, [team, projects, matrix, isFirstLoad, isLoading]);
 
   const handleUpdateProjects = (newProjects: Project[]) => {
     setProjects(newProjects);
-    persist(team, newProjects, matrix);
+    setHasUnsavedChanges(true);
   };
 
   const handleUpdateTeam = (newTeam: TeamMember[]) => {
     setTeam(newTeam);
-    persist(newTeam, projects, matrix);
+    setHasUnsavedChanges(true);
   };
 
   const handleUpdateMatrix = (newMatrix: StageStandard[]) => {
     setMatrix(newMatrix);
-    persist(team, projects, newMatrix);
+    setHasUnsavedChanges(true);
   };
 
   useEffect(() => {
