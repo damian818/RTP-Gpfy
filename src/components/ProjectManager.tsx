@@ -83,7 +83,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const STAGES = useMemo(() => {
     const fromMatrix = matrix.map(m => m.stageName.trim());
     const fromProjects = projects.map(p => (p.stage || '').trim());
-    const combined = Array.from(new Set([...fromMatrix, ...fromProjects, 'Initial', 'On Hold', 'Completed']))
+    const combined = Array.from(new Set([...fromMatrix, ...fromProjects, 'Initial', 'On Hold', 'Done']))
       .filter(s => s !== '')
       .sort();
     return combined;
@@ -114,8 +114,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         const matchesFA = filterFA === 'All FAs' || p.faId === filterFA;
         
         let matchesDelay = true;
-        if (filterDelay === 'Delayed') matchesDelay = p.calculatedDelay > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
-        if (filterDelay === 'On Track') matchesDelay = p.calculatedDelay <= 0 || p.stage === 'Completed' || p.stage === 'On Hold';
+        if (filterDelay === 'Delayed') matchesDelay = p.calculatedDelay > 0 && p.stage !== 'Done' && p.stage !== 'On Hold';
+        if (filterDelay === 'On Track') matchesDelay = p.calculatedDelay <= 0 || p.stage === 'Done' || p.stage === 'On Hold';
         
         return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay;
       })
@@ -168,7 +168,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             history = [...history, { stage: p.stage, startedAt: p.stageStartDate, completedAt: now }];
           }
           // Add new stage
-          history = [...history, { stage: value, startedAt: now }];
+          let newHistoryItem: { stage: StageName, startedAt: string, completedAt?: string } = { stage: value, startedAt: now };
+          if (value === 'Done') {
+            newHistoryItem.completedAt = now;
+          }
+          history = [...history, newHistoryItem];
 
           return { ...p, [field]: value, stageStartDate: now, history };
         }
@@ -683,7 +687,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
               
               const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
               const delay = avgWeeks > 0 ? weeksIn - avgWeeks : 0;
-              const isDelayed = delay > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
+              const isDelayed = delay > 0 && p.stage !== 'Done' && p.stage !== 'On Hold';
               
               const suggestedPM = getSuggestedMember(p, 'PM');
               const suggestedFA = getSuggestedMember(p, 'FA');
