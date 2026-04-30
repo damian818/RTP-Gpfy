@@ -12,6 +12,7 @@ import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, 
 import { Project, TeamMember, StageStandard } from './types';
 import { api } from './services/api';
 import { motion, AnimatePresence } from 'motion/react';
+import { Analytics } from '@vercel/analytics/react';
 
 const Logo = ({ size = 20, className = "" }: { size?: number, className?: string }) => (
   <div className={`relative flex items-center justify-center ${className}`} style={{ width: size * 1.5, height: size * 1.5 }}>
@@ -618,6 +619,7 @@ export default function App() {
       </div>
 
       <Chatbot projects={projects} team={team} forecasts={forecasts} onAddProject={handleChatbotAddProject} />
+      <Analytics />
     </div>
   );
 }
