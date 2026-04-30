@@ -3,6 +3,7 @@ import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMember
 import { format, parseISO, isValid, addWeeks, differenceInWeeks } from 'date-fns';
 import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { motion, AnimatePresence } from 'motion/react';
 
 export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[] }) {
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
@@ -59,6 +60,14 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [filterPM, setFilterPM] = useState<string>('All PMs');
   const [filterFA, setFilterFA] = useState<string>('All FAs');
   const [filterDelay, setFilterDelay] = useState<string>('All Statuses');
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [newProjectName, setNewProjectName] = useState('');
+  const [newProjectPM, setNewProjectPM] = useState('');
+  const [newProjectFA, setNewProjectFA] = useState('');
+  const [newProjectSize, setNewProjectSize] = useState<ClientSize>('Mid-Market');
+  const [newProjectType, setNewProjectType] = useState<IntegrationType>('Mixed Integration');
+  const [newProjectStage, setNewProjectStage] = useState<StageName>('Initial' as StageName);
+  const [newProjectStartDate, setNewProjectStartDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [sortField, setSortField] = useState<keyof Project | 'pmName' | 'faName' | 'delay'>('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [isSavingLocal, setIsSavingLocal] = useState(false);
@@ -72,10 +81,13 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   };
 
   const STAGES = useMemo(() => {
-    const fromMatrix = Array.from(new Set(matrix.map(m => m.stageName)));
-    // If user has stages in database, use them. If not, provide some defaults but prioritize DB
-    return fromMatrix.length > 0 ? fromMatrix : ['Initial', 'Discovery', 'Design', 'Development', 'Testing', 'Launch', 'On Hold', 'Completed'];
-  }, [matrix]);
+    const fromMatrix = matrix.map(m => m.stageName.trim());
+    const fromProjects = projects.map(p => (p.stage || '').trim());
+    const combined = Array.from(new Set([...fromMatrix, ...fromProjects, 'Initial', 'On Hold', 'Completed']))
+      .filter(s => s !== '')
+      .sort();
+    return combined;
+  }, [matrix, projects]);
 
   const SIZES: ClientSize[] = ['Enterprise', 'Mid-Market'];
   const TYPES: IntegrationType[] = ['GPFY Integration', 'Customer Integration', 'Mixed Integration'];
@@ -92,7 +104,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       })
       .filter(p => {
         const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase());
-        const matchesStage = filterStage === 'All Stages' || (p.stage?.trim() === filterStage.trim());
+        
+        // Robust stage matching
+        const currentStage = (p.stage || '').trim();
+        const targetStage = filterStage.trim();
+        const matchesStage = filterStage === 'All Stages' || currentStage === targetStage;
         const matchesSize = filterSize === 'All Sizes' || p.clientSize === filterSize;
         const matchesPM = filterPM === 'All PMs' || p.pmId === filterPM;
         const matchesFA = filterFA === 'All FAs' || p.faId === filterFA;
@@ -205,20 +221,26 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     return bestMember;
   };
 
-  const handleAdd = () => {
+  const handleAddProject = () => {
+    if (!newProjectName.trim()) return;
+
     const newProj: Project = {
       id: `p${Math.random().toString(36).substr(2, 9)}`,
-      name: 'New Project',
-      pmId: '',
-      faId: '',
-      clientSize: 'Mid-Market',
-      stage: '',
-      stageStartDate: '',
-      integrationType: 'Mixed Integration'
+      name: newProjectName.trim(),
+      pmId: newProjectPM || getSuggestedMember({ clientSize: newProjectSize }, 'PM'),
+      faId: newProjectFA || getSuggestedMember({ clientSize: newProjectSize }, 'FA'),
+      clientSize: newProjectSize,
+      stage: newProjectStage,
+      stageStartDate: new Date(newProjectStartDate).toISOString(),
+      integrationType: newProjectType
     };
-    newProj.pmId = getSuggestedMember(newProj, 'PM');
-    newProj.faId = getSuggestedMember(newProj, 'FA');
+    
     setLocalProjects([newProj, ...localProjects]);
+    setNewProjectName('');
+    setNewProjectPM('');
+    setNewProjectFA('');
+    setNewProjectStartDate(format(new Date(), 'yyyy-MM-dd'));
+    setIsAddModalOpen(false);
     if (error) setError(null);
   };
 
@@ -386,8 +408,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       <div className="flex flex-col gap-3 mb-4">
         <div className="flex justify-between items-start">
           <div className="flex gap-2 items-center flex-wrap">
-            <button onClick={handleAdd} className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors">
-              <Plus size={14} /> Add Project
+            <button 
+              onClick={() => setIsAddModalOpen(true)} 
+              className="flex items-center gap-1 text-xs bg-cyan-600 hover:bg-cyan-700 text-white px-3 py-1.5 rounded-lg font-bold shadow-sm transition-all hover:scale-105 active:scale-95"
+            >
+              <Plus size={14} /> New Project
             </button>
             <div className="flex items-center">
               <label className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded-l hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer border-r-0">
@@ -460,6 +485,134 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           </select>
         </div>
       </div>
+
+      <AnimatePresence>
+        {isAddModalOpen && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-sm">
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-xl overflow-hidden"
+            >
+              <div className="p-6">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="p-3 bg-cyan-100 dark:bg-cyan-900/30 rounded-xl text-cyan-600 dark:text-cyan-400">
+                    <Plus size={24} />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">Create New Project</h3>
+                    <p className="text-xs text-slate-500">Configure the complete project profile to initialize tracking.</p>
+                  </div>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="md:col-span-2">
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Project Name</label>
+                    <input 
+                      autoFocus
+                      type="text" 
+                      value={newProjectName}
+                      onChange={e => setNewProjectName(e.target.value)}
+                      placeholder="e.g. Q4 Integration Hub"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Client Size</label>
+                    <select 
+                      value={newProjectSize}
+                      onChange={e => setNewProjectSize(e.target.value as ClientSize)}
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-sm"
+                    >
+                      {SIZES.map(s => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Integration Type</label>
+                    <select 
+                      value={newProjectType}
+                      onChange={e => setNewProjectType(e.target.value as IntegrationType)}
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-sm"
+                    >
+                      {TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Initial Stage</label>
+                    <select 
+                      value={newProjectStage}
+                      onChange={e => setNewProjectStage(e.target.value as StageName)}
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-sm"
+                    >
+                      {STAGES.map(s => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Start Date</label>
+                    <input 
+                      type="date"
+                      value={newProjectStartDate}
+                      onChange={e => setNewProjectStartDate(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-slate-900 dark:text-white text-sm"
+                    />
+                  </div>
+
+                  <div className="invisible md:visible"></div>
+
+                  <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Assign PM</label>
+                    <select 
+                      value={newProjectPM}
+                      onChange={e => setNewProjectPM(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-sm"
+                    >
+                      <option value="">Auto-Assign Best Load</option>
+                      {teamMembers.filter(t => t.roles.includes('PM') && t.isActive !== false).map(tm => (
+                        <option key={tm.id} value={tm.id}>{tm.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Assign FA</label>
+                    <select 
+                      value={newProjectFA}
+                      onChange={e => setNewProjectFA(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-sm"
+                    >
+                      <option value="">Auto-Assign Best Load</option>
+                      {teamMembers.filter(t => t.roles.includes('FA') && t.isActive !== false).map(tm => (
+                        <option key={tm.id} value={tm.id}>{tm.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/50 flex gap-3">
+                <button 
+                  onClick={() => setIsAddModalOpen(false)}
+                  className="flex-1 px-4 py-2 text-sm font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={handleAddProject}
+                  disabled={!newProjectName.trim()}
+                  className="flex-1 px-4 py-2 text-sm font-bold bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl shadow-lg shadow-cyan-500/20 disabled:opacity-50 disabled:shadow-none transition-all"
+                >
+                  Create Project
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
       
       <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-[600px] overflow-y-auto shadow-sm">
         <table className="w-full text-xs text-left relative">
@@ -552,7 +705,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                     </td>
                     <td className="p-1 px-2">
                       <select value={p.pmId} onChange={e => handleUpdate(p.id, 'pmId', e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs">
-                        <option value="">Select PM</option>
+                        {p.pmId === '' && <option value="">Select PM</option>}
                         {teamMembers.filter(t => t.roles.includes('PM') && (t.isActive !== false || t.id === p.pmId)).map(tm => (
                           <option key={tm.id} value={tm.id}>
                             {tm.name} {tm.id === suggestedPM ? ' (Suggested)' : ''} {tm.isActive === false ? ' (Inactive)' : ''}
@@ -562,7 +715,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                     </td>
                     <td className="p-1 px-2">
                       <select value={p.faId} onChange={e => handleUpdate(p.id, 'faId', e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs">
-                        <option value="">Select FA</option>
+                        {p.faId === '' && <option value="">Select FA</option>}
                         {teamMembers.filter(t => t.roles.includes('FA') && (t.isActive !== false || t.id === p.faId)).map(tm => (
                           <option key={tm.id} value={tm.id}>
                             {tm.name} {tm.id === suggestedFA ? ' (Suggested)' : ''} {tm.isActive === false ? ' (Inactive)' : ''}

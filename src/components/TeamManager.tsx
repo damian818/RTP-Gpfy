@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { TeamMember, Role } from '../types';
 import { Plus, Trash2, Save, AlertCircle, Loader2, Search, Upload, Download } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { motion, AnimatePresence } from 'motion/react';
 
 export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembers: TeamMember[], onUpdateTeam: (t: TeamMember[]) => void, isSaving?: boolean }) {
   const [localTeam, setLocalTeam] = useState<TeamMember[]>(teamMembers);
@@ -18,6 +19,9 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
   const [filterRole, setFilterRole] = useState<string>('All Roles');
   const [filterActive, setFilterActive] = useState<'active' | 'inactive' | 'all'>('active');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [newMemberName, setNewMemberName] = useState('');
+  const [newMemberRoles, setNewMemberRoles] = useState<Role[]>(['PM']);
 
   const filteredAndSortedTeam = useMemo(() => {
     return localTeam
@@ -72,14 +76,19 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
     if (error) setError(null);
   };
 
-  const handleAdd = () => {
+  const handleAddMember = () => {
+    if (!newMemberName.trim() || newMemberRoles.length === 0) return;
+
     const newMember: TeamMember = {
       id: `u${Math.random().toString(36).substr(2, 9)}`,
-      name: 'New Team Member',
-      roles: ['PM'],
+      name: newMemberName.trim(),
+      roles: newMemberRoles,
       isActive: true
     };
     setLocalTeam([newMember, ...localTeam]);
+    setNewMemberName('');
+    setNewMemberRoles(['PM']);
+    setIsAddModalOpen(false);
     if (error) setError(null);
   };
 
@@ -203,8 +212,11 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       <div className="flex flex-col gap-3 mb-4">
         <div className="flex justify-between items-start">
           <div className="flex gap-2 items-center flex-wrap">
-            <button onClick={handleAdd} className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors">
-              <Plus size={14} /> Add Member
+            <button 
+              onClick={() => setIsAddModalOpen(true)} 
+              className="flex items-center gap-1 text-xs bg-cyan-600 hover:bg-cyan-700 text-white px-3 py-1.5 rounded-lg font-bold shadow-sm transition-all hover:scale-105 active:scale-95"
+            >
+              <Plus size={14} /> New Member
             </button>
             <div className="flex items-center">
               <label className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded-l hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer border-r-0">
@@ -265,7 +277,89 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           </select>
         </div>
       </div>
-      
+
+      <AnimatePresence>
+        {isAddModalOpen && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-sm">
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-md overflow-hidden"
+            >
+              <div className="p-6">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="p-3 bg-cyan-100 dark:bg-cyan-900/30 rounded-xl text-cyan-600 dark:text-cyan-400">
+                    <Plus size={24} />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">Add Team Member</h3>
+                    <p className="text-xs text-slate-500">Create a new member profile for the resource pool.</p>
+                  </div>
+                </div>
+                
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Full Name</label>
+                    <input 
+                      autoFocus
+                      type="text" 
+                      value={newMemberName}
+                      onChange={e => setNewMemberName(e.target.value)}
+                      placeholder="e.g. John Doe"
+                      onKeyDown={e => e.key === 'Enter' && handleAddMember()}
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  
+                  <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Member Roles (Select all that apply)</label>
+                    <div className="flex gap-3">
+                      {(['PM', 'FA'] as Role[]).map(role => (
+                        <button
+                          key={role}
+                          onClick={() => {
+                            setNewMemberRoles(prev => 
+                              prev.includes(role) 
+                                ? prev.filter(r => r !== role)
+                                : [...prev, role]
+                            );
+                          }}
+                          className={cn(
+                            "flex-1 py-3 px-4 rounded-xl text-sm font-bold border transition-all",
+                            newMemberRoles.includes(role)
+                              ? "bg-cyan-50 border-cyan-500 text-cyan-600 dark:bg-cyan-900/20 shadow-sm shadow-cyan-500/10"
+                              : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700"
+                          )}
+                        >
+                          {role}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/50 flex gap-3">
+                <button 
+                  onClick={() => setIsAddModalOpen(false)}
+                  className="flex-1 px-4 py-2 text-sm font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={handleAddMember}
+                  disabled={!newMemberName.trim() || newMemberRoles.length === 0}
+                  className="flex-1 px-4 py-2 text-sm font-bold bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl shadow-lg shadow-cyan-500/20 disabled:opacity-50 disabled:shadow-none transition-all"
+                >
+                  Add Member
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-[600px] overflow-y-auto shadow-sm">
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase tracking-widest font-bold border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10 shadow-sm">
