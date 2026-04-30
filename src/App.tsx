@@ -9,7 +9,7 @@ import { TeamManager } from './components/TeamManager';
 import { Chatbot } from './components/Chatbot';
 import { differenceInWeeks, isValid, parseISO } from 'date-fns';
 import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap } from 'lucide-react';
-import { Project, TeamMember, StageStandard } from './types';
+import { Project, TeamMember, StageStandard, AssignmentChange } from './types';
 import { api } from './services/api';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -87,6 +87,7 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [matrix, setMatrix] = useState<StageStandard[]>([]);
+  const [history, setHistory] = useState<AssignmentChange[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -110,10 +111,12 @@ export default function App() {
 
   // Derived state
   const forecasts = useMemo(() => {
-    let filteredTeam = team;
+    // Only forecast for active team members
+    const activeTeam = team.filter(m => m.isActive !== false);
+    let filteredTeam = activeTeam;
     if (!showRolePM && !showRoleFA) filteredTeam = [];
-    else if (!showRolePM) filteredTeam = team.filter(m => m.roles.includes('FA'));
-    else if (!showRoleFA) filteredTeam = team.filter(m => m.roles.includes('PM'));
+    else if (!showRolePM) filteredTeam = activeTeam.filter(m => m.roles.includes('FA'));
+    else if (!showRoleFA) filteredTeam = activeTeam.filter(m => m.roles.includes('PM'));
     return generateTeamForecasts(filteredTeam, projects, matrix, maxCapacity, new Date(), forecastWeeks);
   }, [team, projects, matrix, maxCapacity, forecastWeeks, showRolePM, showRoleFA]);
 
@@ -159,7 +162,7 @@ export default function App() {
       stageStartDate: new Date().toISOString(),
       integrationType: p.integrationType || 'Mixed Integration'
     };
-    handleUpdateProjects([newProj, ...projects]);
+    handleUpdateProjectsWithHistory([newProj, ...projects], []);
   };
 
   // Persistence logic (Load)
@@ -170,6 +173,7 @@ export default function App() {
         setProjects(data.projects);
         setTeam(data.team);
         setMatrix(data.matrix);
+        setHistory(data.history || []);
         // Important: set isFirstLoad to false AFTER data is set to avoid immediate auto-save
         setTimeout(() => setIsFirstLoad(false), 500);
       } catch (error) {
@@ -188,7 +192,7 @@ export default function App() {
     const timer = setTimeout(async () => {
       setIsSaving(true);
       try {
-        await api.saveData(team, projects, matrix);
+        await api.saveData(team, projects, matrix, history);
         setHasUnsavedChanges(false);
       } catch (error) {
         console.error('Auto-save failed:', error);
@@ -198,10 +202,13 @@ export default function App() {
     }, 2000); // 2 second debounce for Supabase persistence
 
     return () => clearTimeout(timer);
-  }, [team, projects, matrix, isFirstLoad, isLoading]);
+  }, [team, projects, matrix, history, isFirstLoad, isLoading]);
 
-  const handleUpdateProjects = (newProjects: Project[]) => {
+  const handleUpdateProjectsWithHistory = (newProjects: Project[], changes: AssignmentChange[]) => {
     setProjects(newProjects);
+    if (changes.length > 0) {
+      setHistory(prev => [...changes, ...prev]);
+    }
     setHasUnsavedChanges(true);
   };
 
@@ -572,7 +579,15 @@ export default function App() {
             {activeTab === 'projects' && (
               <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-1">Project Roster</h2>
-                <ProjectManager projects={projects} teamMembers={team} forecasts={forecasts} onUpdateProjects={handleUpdateProjects} matrix={matrix} isSaving={isSaving} />
+                <ProjectManager 
+                  projects={projects} 
+                  teamMembers={team} 
+                  forecasts={forecasts} 
+                  onUpdateProjects={handleUpdateProjectsWithHistory} 
+                  matrix={matrix} 
+                  isSaving={isSaving}
+                  history={history}
+                />
               </div>
             )}
 

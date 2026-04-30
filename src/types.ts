@@ -8,6 +8,17 @@ export interface TeamMember {
   id: string;
   name: string;
   roles: Role[];
+  isActive: boolean;
+}
+
+export interface AssignmentChange {
+  id: string;
+  projectId: string;
+  field: 'pmId' | 'faId' | 'stage';
+  oldValue: string;
+  newValue: string;
+  updatedAt: string;
+  updatedBy: string; // User email or "System"
 }
 
 export interface Project {

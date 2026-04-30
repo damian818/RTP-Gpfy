@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { TeamMember, Role } from '../types';
 import { Plus, Trash2, Save, AlertCircle, Loader2, Search, Upload, Download } from 'lucide-react';
+import { cn } from '../lib/utils';
 
 export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembers: TeamMember[], onUpdateTeam: (t: TeamMember[]) => void, isSaving?: boolean }) {
   const [localTeam, setLocalTeam] = useState<TeamMember[]>(teamMembers);
@@ -15,6 +16,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
   // Filtering & Sorting State
   const [searchQuery, setSearchQuery] = useState('');
   const [filterRole, setFilterRole] = useState<string>('All Roles');
+  const [filterActive, setFilterActive] = useState<'active' | 'inactive' | 'all'>('active');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
 
   const filteredAndSortedTeam = useMemo(() => {
@@ -22,7 +24,10 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       .filter(t => {
         const matchesSearch = t.name.toLowerCase().includes(searchQuery.toLowerCase());
         const matchesRole = filterRole === 'All Roles' || t.roles.includes(filterRole as Role);
-        return matchesSearch && matchesRole;
+        const matchesStatus = filterActive === 'all' || 
+                             (filterActive === 'active' && t.isActive !== false) || 
+                             (filterActive === 'inactive' && t.isActive === false);
+        return matchesSearch && matchesRole && matchesStatus;
       })
       .sort((a, b) => {
         const valA = a.name.toLowerCase();
@@ -51,6 +56,11 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
     if (error) setError(null);
   };
 
+  const toggleActive = (id: string) => {
+    setLocalTeam(prev => prev.map(t => t.id === id ? { ...t, isActive: t.isActive === false ? true : false } : t));
+    if (error) setError(null);
+  };
+
   const handleRoleChange = (id: string, role: Role, checked: boolean) => {
     setLocalTeam(prev => prev.map(t => {
       if (t.id === id) {
@@ -66,7 +76,8 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
     const newMember: TeamMember = {
       id: `u${Math.random().toString(36).substr(2, 9)}`,
       name: 'New Team Member',
-      roles: ['PM']
+      roles: ['PM'],
+      isActive: true
     };
     setLocalTeam([newMember, ...localTeam]);
     if (error) setError(null);
@@ -140,7 +151,8 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           const member: TeamMember = {
             id: `u${Math.random().toString(36).substr(2, 9)}`,
             name: 'New Member',
-            roles: []
+            roles: [],
+            isActive: true
           };
 
           headers.forEach((h, idx) => {
@@ -230,7 +242,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
             <input 
@@ -246,6 +258,11 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
             <option>PM</option>
             <option>FA</option>
           </select>
+          <select value={filterActive} onChange={e => setFilterActive(e.target.value as any)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none">
+            <option value="active">Active Members</option>
+            <option value="inactive">Inactive Members</option>
+            <option value="all">Show All</option>
+          </select>
         </div>
       </div>
       
@@ -259,6 +276,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                 </div>
               </th>
               <th className="p-3">Role</th>
+              <th className="p-3">Status</th>
               <th className="p-3 text-center w-12"></th>
             </tr>
           </thead>
@@ -286,6 +304,19 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                       <span className="text-slate-700 dark:text-slate-300">FA</span>
                     </label>
                   </div>
+                </td>
+                <td className="p-2">
+                  <button 
+                    onClick={() => toggleActive(t.id)}
+                    className={cn(
+                      "px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider transition-colors",
+                      t.isActive !== false 
+                        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800"
+                        : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-500 border border-slate-200 dark:border-slate-700"
+                    )}
+                  >
+                    {t.isActive !== false ? 'Active' : 'Deactivated'}
+                  </button>
                 </td>
                 <td className="p-2 text-center text-slate-400 dark:text-slate-500">
                   <button onClick={() => handleDelete(t.id)} className="hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-500/10 transition-colors"><Trash2 size={16} /></button>

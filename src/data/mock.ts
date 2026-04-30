@@ -4,10 +4,10 @@ import { subWeeks } from 'date-fns';
 const today = new Date();
 
 export const MOCK_TEAM: TeamMember[] = [
-  { id: 'u1', name: 'Ron Villanueva', roles: ['FA'] },
-  { id: 'u2', name: 'Adam Abad', roles: ['FA'] },
-  { id: 'u3', name: 'Mike F', roles: ['PM'] },
-  { id: 'u4', name: 'Jeff', roles: ['PM', 'FA'] },
+  { id: 'u1', name: 'Ron Villanueva', roles: ['FA'], isActive: true },
+  { id: 'u2', name: 'Adam Abad', roles: ['FA'], isActive: true },
+  { id: 'u3', name: 'Mike F', roles: ['PM'], isActive: true },
+  { id: 'u4', name: 'Jeff', roles: ['PM', 'FA'], isActive: true },
 ];
 
 export const MOCK_MATRIX: StageStandard[] = [

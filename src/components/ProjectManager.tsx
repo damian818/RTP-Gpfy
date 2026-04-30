@@ -1,10 +1,10 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard } from '../types';
+import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard, AssignmentChange } from '../types';
 import { format, parseISO, isValid, addWeeks, differenceInWeeks } from 'date-fns';
-import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download } from 'lucide-react';
+import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users } from 'lucide-react';
 import { cn } from '../lib/utils';
 
-export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[]) => void, matrix: StageStandard[], isSaving?: boolean }) {
+export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[] }) {
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
 
   // Sync with props when coming from API
@@ -25,7 +25,28 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       );
 
       if (isValidData && JSON.stringify(localProjects) !== JSON.stringify(projects)) {
-        onUpdateProjects(localProjects);
+        // Compute changes for audit trail
+        const changes: AssignmentChange[] = [];
+        localProjects.forEach(lp => {
+          const op = projects.find(p => p.id === lp.id);
+          if (op) {
+            const fields: ('pmId' | 'faId' | 'stage')[] = ['pmId', 'faId', 'stage'];
+            fields.forEach(f => {
+              if (lp[f] !== op[f]) {
+                changes.push({
+                  id: `ac${Math.random().toString(36).substr(2, 9)}`,
+                  projectId: lp.id,
+                  field: f,
+                  oldValue: op[f] || 'None',
+                  newValue: lp[f] || 'None',
+                  updatedAt: new Date().toISOString(),
+                  updatedBy: 'User' 
+                });
+              }
+            });
+          }
+        });
+        onUpdateProjects(localProjects, changes);
       }
     }, 800);
     return () => clearTimeout(timer);
@@ -51,8 +72,9 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   };
 
   const STAGES = useMemo(() => {
-    const fromMatrix = matrix.map(m => m.stageName);
-    return Array.from(new Set([...fromMatrix, 'On Hold', 'Completed']));
+    const fromMatrix = Array.from(new Set(matrix.map(m => m.stageName)));
+    // If user has stages in database, use them. If not, provide some defaults but prioritize DB
+    return fromMatrix.length > 0 ? fromMatrix : ['Initial', 'Discovery', 'Design', 'Development', 'Testing', 'Launch', 'On Hold', 'Completed'];
   }, [matrix]);
 
   const SIZES: ClientSize[] = ['Enterprise', 'Mid-Market'];
@@ -354,7 +376,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       }
     }
     setError(null);
-    onUpdateProjects(localProjects);
+    onUpdateProjects(localProjects, []);
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 2000);
   };
@@ -531,9 +553,9 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                     <td className="p-1 px-2">
                       <select value={p.pmId} onChange={e => handleUpdate(p.id, 'pmId', e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs">
                         <option value="">Select PM</option>
-                        {teamMembers.filter(t => t.roles.includes('PM')).map(tm => (
+                        {teamMembers.filter(t => t.roles.includes('PM') && (t.isActive !== false || t.id === p.pmId)).map(tm => (
                           <option key={tm.id} value={tm.id}>
-                            {tm.name} {tm.id === suggestedPM ? ' (Suggested)' : ''}
+                            {tm.name} {tm.id === suggestedPM ? ' (Suggested)' : ''} {tm.isActive === false ? ' (Inactive)' : ''}
                           </option>
                         ))}
                       </select>
@@ -541,9 +563,9 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                     <td className="p-1 px-2">
                       <select value={p.faId} onChange={e => handleUpdate(p.id, 'faId', e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs">
                         <option value="">Select FA</option>
-                        {teamMembers.filter(t => t.roles.includes('FA')).map(tm => (
+                        {teamMembers.filter(t => t.roles.includes('FA') && (t.isActive !== false || t.id === p.faId)).map(tm => (
                           <option key={tm.id} value={tm.id}>
-                            {tm.name} {tm.id === suggestedFA ? ' (Suggested)' : ''}
+                            {tm.name} {tm.id === suggestedFA ? ' (Suggested)' : ''} {tm.isActive === false ? ' (Inactive)' : ''}
                           </option>
                         ))}
                       </select>
@@ -633,7 +655,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                 const allStandards = matrix.filter(m => m.clientSize === p.clientSize);
                                 const currentStageIdx = allStandards.findIndex(s => s.stageName === p.stage);
                                 
-                                // Identify integration stages (assume names matching integration types)
+                                // Identify integration stages
                                 const integrationStagesList = ['GPFY Integration', 'Customer Integration', 'Mixed Integration'];
                                 
                                 const filteredStandards = allStandards.filter(s => {
@@ -654,7 +676,6 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                       const isFuture = currentStageIdx !== -1 && allStandards.findIndex(s => s.stageName === mStd.stageName) > currentStageIdx;
                                       const isPast = currentStageIdx !== -1 && allStandards.findIndex(s => s.stageName === mStd.stageName) < currentStageIdx;
 
-                                      // Determine status class
                                       let statusColor = "text-slate-400";
                                       let statusText = "Pending";
                                       
@@ -666,7 +687,6 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                         statusText = "In Progress";
                                       }
 
-                                      // Date Logic
                                       let startAtDate: Date | null = null;
                                       let endAtDate: Date | null = null;
                                       let expectedEndDate: Date | null = null;
@@ -683,7 +703,6 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                       if (historyEntry?.completedAt) {
                                         endAtDate = new Date(historyEntry.completedAt);
                                       } else if (isActive && startAtDate) {
-                                        // Estimate current stage completion
                                         const weeksPassed = differenceInWeeks(new Date(), startAtDate);
                                         const dur = Math.max(mStd.avgDurationWeeks, weeksPassed);
                                         endAtDate = addWeeks(startAtDate, dur);
@@ -699,18 +718,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                         durationWeeks = differenceInWeeks(new Date(historyEntry.completedAt), startAtDate);
                                       } else if (isActive && startAtDate) {
                                         durationWeeks = differenceInWeeks(new Date(), startAtDate);
-                                      } else if (isPast && !historyEntry) {
-                                        // Stage marked completed but no data
-                                        durationWeeks = null;
                                       }
                                       
                                       const hAvg = mStd.avgDurationWeeks;
                                       const hDelay = (durationWeeks !== null && hAvg > 0) ? durationWeeks - hAvg : 0;
 
-                                      // Update running end date for next stage estimation
-                                      if (endAtDate) {
-                                        runningEndDate = endAtDate;
-                                      }
+                                      if (endAtDate) runningEndDate = endAtDate;
                                       
                                       if (durationWeeks !== null) projectTotalWeeks += durationWeeks;
                                       else if (isActive || isFuture) projectTotalWeeks += hAvg;
@@ -740,16 +753,13 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                         </tr>
                                       );
                                     })}
-                                    {/* Summary Row */}
                                     <tr className="border-t-2 border-slate-100 dark:border-slate-800 font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/40">
-                                      <td className="py-3 pr-4 px-2">PROJECT COMPLETION Est.</td>
+                                      <td className="py-3 pr-4 px-2 tracking-tight uppercase text-[10px]">PROJECT COMPLETION Est.</td>
                                       <td colSpan={2}></td>
                                       <td className="py-3 px-4 font-mono text-cyan-600 dark:text-cyan-400">
                                         {runningEndDate && isValid(runningEndDate) ? format(runningEndDate, 'MMM d, yyyy') : 'TBD'}
                                       </td>
-                                      <td className="py-3 pl-4 text-right font-mono">
-                                        {projectTotalWeeks} weeks
-                                      </td>
+                                      <td className="py-3 pl-4 text-right font-mono">{projectTotalWeeks} weeks</td>
                                       <td className="py-3 pl-4 text-right font-mono text-cyan-600 dark:text-cyan-400 tracking-tighter uppercase text-[10px]">Total Lifecycle</td>
                                     </tr>
                                   </>
@@ -757,6 +767,50 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                               })()}
                             </tbody>
                           </table>
+
+                          <div className="mt-8">
+                            <div className="flex items-center gap-2 mb-3 text-slate-600 dark:text-slate-400">
+                              <Users size={16} />
+                              <h4 className="text-xs font-bold uppercase tracking-widest">Assignment Audit Trail</h4>
+                            </div>
+                            <div className="max-h-48 overflow-y-auto space-y-2 pr-2">
+                              {history.filter(h => h.projectId === p.id).length === 0 ? (
+                                <p className="text-[10px] text-slate-400 italic">No assignment changes recorded yet.</p>
+                              ) : (
+                                history.filter(h => h.projectId === p.id).map(change => {
+                                  let oldLabel = change.oldValue;
+                                  let newLabel = change.newValue;
+
+                                  if (change.field === 'pmId' || change.field === 'faId') {
+                                    oldLabel = teamMembers.find(t => t.id === change.oldValue)?.name || change.oldValue;
+                                    newLabel = teamMembers.find(t => t.id === change.newValue)?.name || change.newValue;
+                                  }
+
+                                  return (
+                                    <div key={change.id} className="text-[10px] bg-slate-50 dark:bg-slate-800/40 p-2 rounded flex justify-between items-center border border-slate-100 dark:border-slate-800">
+                                      <div className="flex flex-col">
+                                        <div className="flex items-center gap-1.5 mb-1">
+                                          <span className="font-bold text-slate-500 uppercase px-1.5 py-0.5 bg-slate-200 dark:bg-slate-700 rounded-sm">
+                                            {change.field.replace('Id', '').toUpperCase()}
+                                          </span>
+                                          <span className="text-slate-400">Change</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                          <span className="text-slate-500 dark:text-slate-400 line-through decoration-slate-300 dark:decoration-slate-700">{oldLabel}</span>
+                                          <ChevronRight size={10} className="text-cyan-500" />
+                                          <span className="text-slate-900 dark:text-white font-bold">{newLabel}</span>
+                                        </div>
+                                      </div>
+                                      <div className="text-right">
+                                        <div className="text-slate-400">{format(new Date(change.updatedAt), 'MMM d, h:mm a')}</div>
+                                        <div className="text-slate-500 font-medium">by {change.updatedBy}</div>
+                                      </div>
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </td>
                     </tr>
