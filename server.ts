@@ -1,10 +1,20 @@
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
-import fs from 'fs';
 import cors from 'cors';
+import { createClient } from '@supabase/supabase-js';
+import dotenv from 'dotenv';
 
-const DB_PATH = path.join(process.cwd(), 'db.json');
+dotenv.config();
+
+const supabaseUrl = process.env.VITE_SUPABASE_URL;
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+if (!supabaseUrl || !supabaseKey) {
+  console.error('Supabase credentials missing in server environment!');
+}
+
+const supabase = createClient(supabaseUrl || '', supabaseKey || '');
 
 async function startServer() {
   const app = express();
@@ -13,19 +23,42 @@ async function startServer() {
   app.use(cors());
   app.use(express.json());
 
-  // Helper to read/write DB
-  const readDB = () => JSON.parse(fs.readFileSync(DB_PATH, 'utf-8'));
-  const writeDB = (data: any) => fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2));
+  // Supabase API routes
+  app.get('/api/data', async (req, res) => {
+    try {
+      const { data, error } = await supabase
+        .from('app_state')
+        .select('team, projects, matrix')
+        .eq('id', 1)
+        .maybeSingle();
 
-  // Individual API routes
-  app.get('/api/data', (req, res) => {
-    res.json(readDB());
+      if (error) throw error;
+      res.json(data || { team: [], projects: [], matrix: [] });
+    } catch (error) {
+      console.error('Server error fetching Supabase data:', error);
+      res.status(500).json({ error: 'Failed to fetch data from Supabase' });
+    }
   });
 
-  app.post('/api/save', (req, res) => {
-    const { team, projects, matrix } = req.body;
-    writeDB({ team, projects, matrix });
-    res.json({ success: true });
+  app.post('/api/save', async (req, res) => {
+    try {
+      const { team, projects, matrix } = req.body;
+      const { error } = await supabase
+        .from('app_state')
+        .upsert({ 
+          id: 1, 
+          team, 
+          projects, 
+          matrix,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'id' });
+
+      if (error) throw error;
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Server error saving to Supabase:', error);
+      res.status(500).json({ error: 'Failed to save data to Supabase' });
+    }
   });
 
   // Vite middleware for development
