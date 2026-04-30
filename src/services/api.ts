@@ -1,15 +1,22 @@
 import { Project, StageStandard, TeamMember } from '../types';
+import { supabase } from '../lib/supabase';
 import { MOCK_TEAM, MOCK_PROJECTS, MOCK_MATRIX } from '../data/mock';
 
 export const api = {
   async getData(): Promise<{ team: TeamMember[], projects: Project[], matrix: StageStandard[] }> {
     try {
-      const res = await fetch('/api/data');
-      if (!res.ok) throw new Error('Failed to fetch from server');
-      const data = await res.json();
-      
-      // If there is no data at all (brand new), return mocks
-      if (!data.team && !data.projects && !data.matrix) {
+      const { data, error } = await supabase
+        .from('app_state')
+        .select('team, projects, matrix')
+        .eq('id', 1)
+        .maybeSingle();
+
+      if (error) {
+        console.error('Supabase fetch error, using local mock data:', error);
+        return { team: MOCK_TEAM, projects: MOCK_PROJECTS, matrix: MOCK_MATRIX };
+      }
+
+      if (!data) {
         return { team: MOCK_TEAM, projects: MOCK_PROJECTS, matrix: MOCK_MATRIX };
       }
 
@@ -26,25 +33,21 @@ export const api = {
 
   async saveData(team: TeamMember[], projects: Project[], matrix: StageStandard[]): Promise<boolean> {
     try {
-      const res = await fetch('/api/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ team, projects, matrix }),
-      });
-      
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        console.error('Save API failure details:', {
-          status: res.status,
-          statusText: res.statusText,
-          errData
-        });
-        const errorMessage = errData.error || errData.message || `Server error (${res.status}): ${res.statusText}`;
-        throw new Error(errorMessage);
+      const { error } = await supabase
+        .from('app_state')
+        .upsert({ 
+          id: 1, 
+          team, 
+          projects, 
+          matrix,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'id' });
+
+      if (error) {
+        console.error('Supabase Save Error:', error);
+        throw error;
       }
-      
-      const result = await res.json();
-      return result.success;
+      return true;
     } catch (error) {
       console.error('Save API Error:', error);
       throw error;
