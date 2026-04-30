@@ -1,0 +1,623 @@
+import { useState, useMemo, useEffect } from 'react';
+import { generateTeamForecasts } from './lib/domain';
+import { exportToCSV } from './lib/utils';
+import { Heatmap } from './components/Heatmap';
+import { ForecastChart } from './components/ForecastChart';
+import { ProjectManager } from './components/ProjectManager';
+import { MatrixManager } from './components/MatrixManager';
+import { TeamManager } from './components/TeamManager';
+import { Chatbot } from './components/Chatbot';
+import { differenceInWeeks, isValid, parseISO } from 'date-fns';
+import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap } from 'lucide-react';
+import { Project, TeamMember, StageStandard } from './types';
+import { api } from './services/api';
+import { motion, AnimatePresence } from 'motion/react';
+
+const Logo = ({ size = 20, className = "" }: { size?: number, className?: string }) => (
+  <div className={`relative flex items-center justify-center ${className}`} style={{ width: size * 1.5, height: size * 1.5 }}>
+    <ClipboardList size={size} className="text-white absolute translate-y-[-10%]" />
+    <TrendingUp size={size * 0.5} className="text-white/60 absolute translate-y-[10%]" />
+    <Timer size={size * 0.7} className="text-white absolute bottom-[-10%] right-[-10%] bg-blue-600 rounded-full ring-2 ring-blue-700 p-0.5" />
+  </div>
+);
+
+function KPICard({ title, value, label, drillDown, icon, colorClass = "text-slate-800 dark:text-slate-100" }: { title: string, value: string | number, label: string, drillDown?: React.ReactNode, icon?: React.ReactNode, colorClass?: string }) {
+  const [isHovered, setIsHovered] = useState(false);
+
+  return (
+    <div 
+      className={`relative transition-all duration-300 ${isHovered ? 'z-[100]' : 'z-10'}`}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      <div className={`h-full bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col relative group transition-all duration-300 ${isHovered ? 'border-cyan-500/50 shadow-lg -translate-y-1' : ''} overflow-hidden`}>
+        {/* Background Decor */}
+        <div className={`absolute -right-4 -top-4 transition-all duration-500 pointer-events-none ${isHovered ? 'opacity-15 scale-110' : 'opacity-5'}`}>
+          {icon && <div className="scale-[3]">{icon}</div>}
+        </div>
+
+        <div className="flex justify-between items-start mb-1 relative z-10">
+          <div className="flex items-center gap-2">
+            {icon && (
+              <div className={`p-1.5 rounded-lg transition-all duration-300 ${isHovered ? 'bg-cyan-500 text-white scale-110 shadow-md shadow-cyan-500/20' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>
+                {icon}
+              </div>
+            )}
+            <span className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{title}</span>
+          </div>
+          {drillDown && (
+            <Info 
+              size={14} 
+              className={`transition-colors duration-300 ${isHovered ? 'text-cyan-500' : 'text-slate-300 dark:text-slate-600'}`} 
+            />
+          )}
+        </div>
+        
+        <div className="flex items-baseline gap-2 relative z-10">
+          <span className={`text-3xl font-black font-mono tracking-tighter ${colorClass}`}>{value}</span>
+          <span className="text-xs font-bold text-slate-400 uppercase">{label}</span>
+        </div>
+      </div>
+      
+      <AnimatePresence>
+        {isHovered && drillDown && (
+          <motion.div 
+            initial={{ opacity: 0, y: 10, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.98 }}
+            className="absolute top-full left-0 right-0 mt-3 p-4 bg-slate-900 dark:bg-slate-800 text-white rounded-xl shadow-2xl z-[110] border border-white/10 before:content-[''] before:absolute before:-top-2 before:left-8 before:w-4 before:h-4 before:bg-slate-900 before:dark:bg-slate-800 before:rotate-45 before:border-l before:border-t before:border-white/10 pointer-events-auto"
+          >
+            <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-400 mb-3 pb-1.5 border-b border-white/5 flex items-center gap-2">
+              <TrendingUp size={10} />
+              Insights & Data
+            </div>
+            <div className="text-slate-300 overflow-hidden">
+              {drillDown}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'projects' | 'matrix' | 'team' | 'settings'>('dashboard');
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [team, setTeam] = useState<TeamMember[]>([]);
+  const [matrix, setMatrix] = useState<StageStandard[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isDesktopSidebarCollapsed, setIsDesktopSidebarCollapsed] = useState(false);
+  
+  // Dashboard Section states
+  const [isHeatmapExpanded, setIsHeatmapExpanded] = useState(true);
+  const [isChartExpanded, setIsChartExpanded] = useState(true);
+  
+  // Settings
+  const [maxCapacity, setMaxCapacity] = useState(35);
+  const [sandboxMode, setSandboxMode] = useState(false);
+  const [forecastWeeks, setForecastWeeks] = useState(5);
+  
+  // Filters
+  const [showRolePM, setShowRolePM] = useState(true);
+  const [showRoleFA, setShowRoleFA] = useState(true);
+
+  // Derived state
+  const forecasts = useMemo(() => {
+    let filteredTeam = team;
+    if (!showRolePM && !showRoleFA) filteredTeam = [];
+    else if (!showRolePM) filteredTeam = team.filter(m => m.roles.includes('FA'));
+    else if (!showRoleFA) filteredTeam = team.filter(m => m.roles.includes('PM'));
+    return generateTeamForecasts(filteredTeam, projects, matrix, maxCapacity, new Date(), forecastWeeks);
+  }, [team, projects, matrix, maxCapacity, forecastWeeks, showRolePM, showRoleFA]);
+
+  const handleExport = () => {
+    const flatData: any[] = [];
+    forecasts.forEach(member => {
+      member.projects.forEach(p => {
+        flatData.push({
+          TeamMember: member.name,
+          MemberRoles: member.roles.join(', '),
+          ProjectName: p.name,
+          PM: team.find(t => t.id === p.pmId)?.name || '',
+          FA: team.find(t => t.id === p.faId)?.name || '',
+          ClientSize: p.clientSize,
+          Stage: p.stage,
+          IntegrationType: p.integrationType,
+          WeeksInStage: p.weeksInStage,
+          CurrentWeeklyHours: p.currentHours,
+          Week1_Hrs: p.forecast[0]?.hours || 0,
+          Week2_Hrs: p.forecast[1]?.hours || 0,
+          Week3_Hrs: p.forecast[2]?.hours || 0,
+          Week4_Hrs: p.forecast[3]?.hours || 0,
+          Week5_Hrs: p.forecast[4]?.hours || 0,
+        });
+      });
+    });
+    exportToCSV(flatData, `capacity_forecast_${new Date().toISOString().split('T')[0]}.csv`);
+  };
+
+  const handleUpdateProjectSandbox = (updatedProject: Project) => {
+    if (!sandboxMode) return;
+    setProjects(prev => prev.map(p => p.id === updatedProject.id ? updatedProject : p));
+  };
+
+  const handleChatbotAddProject = (p: Partial<Project>) => {
+    const newProj: Project = {
+      id: `p${Math.random().toString(36).substr(2, 9)}`,
+      name: p.name || 'New Project',
+      pmId: p.pmId || team.find(t => t.roles.includes('PM'))?.id || '',
+      faId: p.faId || team.find(t => t.roles.includes('FA'))?.id || '',
+      clientSize: p.clientSize || 'Mid-Market',
+      stage: p.stage || 'Initial',
+      stageStartDate: new Date().toISOString(),
+      integrationType: p.integrationType || 'Mixed Integration'
+    };
+    handleUpdateProjects([newProj, ...projects]);
+  };
+
+  // Persistence logic
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const data = await api.getData();
+        setProjects(data.projects);
+        setTeam(data.team);
+        setMatrix(data.matrix);
+      } catch (error) {
+        console.error('Failed to load data:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    loadData();
+  }, []);
+
+  const persist = async (updatedTeam: TeamMember[], updatedProjects: Project[], updatedMatrix: StageStandard[]) => {
+    setIsSaving(true);
+    try {
+      await api.saveData(updatedTeam, updatedProjects, updatedMatrix);
+    } catch (error) {
+      console.error('Failed to save data:', error);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleUpdateProjects = (newProjects: Project[]) => {
+    setProjects(newProjects);
+    persist(team, newProjects, matrix);
+  };
+
+  const handleUpdateTeam = (newTeam: TeamMember[]) => {
+    setTeam(newTeam);
+    persist(newTeam, projects, matrix);
+  };
+
+  const handleUpdateMatrix = (newMatrix: StageStandard[]) => {
+    setMatrix(newMatrix);
+    persist(team, projects, newMatrix);
+  };
+
+  useEffect(() => {
+    if (isDarkMode) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [isDarkMode]);
+
+  const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
+  const toggleDesktopSidebar = () => setIsDesktopSidebarCollapsed(!isDesktopSidebarCollapsed);
+
+  const sidebarWidth = isDesktopSidebarCollapsed ? 'w-20' : 'w-64';
+
+  return (
+    <div className="flex h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-200 font-sans selection:bg-cyan-900/30 overflow-hidden">
+      
+      {/* Mobile Sidebar Overlay */}
+      {isSidebarOpen && (
+        <div className="fixed inset-0 bg-slate-900/50 z-40 lg:hidden" onClick={toggleSidebar}></div>
+      )}
+
+      {/* Sidebar */}
+      <aside className={`fixed inset-y-0 left-0 ${sidebarWidth} bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col z-50 transform transition-all duration-300 lg:relative lg:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className={`p-6 border-b border-slate-200 dark:border-slate-800 flex items-center ${isDesktopSidebarCollapsed ? 'justify-center px-0' : 'justify-between'}`}>
+          <div className="flex items-center gap-3 overflow-hidden">
+            <div className="w-10 h-10 bg-gradient-to-br from-cyan-600 to-blue-700 dark:from-cyan-500 dark:to-blue-600 rounded-xl flex items-center justify-center shrink-0 shadow-lg shadow-cyan-500/20 ring-1 ring-white/20">
+              <Logo size={22} />
+            </div>
+            {!isDesktopSidebarCollapsed && (
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white leading-none whitespace-nowrap">
+                Resource<br/>Tracker
+              </h1>
+            )}
+          </div>
+          <button className="lg:hidden text-slate-500 dark:text-slate-400 shrink-0" onClick={toggleSidebar}>
+            <X size={24} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto py-6 px-4 space-y-2">
+          {!isDesktopSidebarCollapsed && <h2 className="px-2 text-xs font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-2 whitespace-nowrap">Main Menu</h2>}
+          <button title="Dashboard" onClick={() => { setActiveTab('dashboard'); setIsSidebarOpen(false); }} className={`w-full text-left px-3 py-2.5 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'dashboard' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <LayoutDashboard size={20} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Dashboard</span>}
+          </button>
+          <button title="Project Roster" onClick={() => { setActiveTab('projects'); setIsSidebarOpen(false); }} className={`w-full text-left px-3 py-2.5 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'projects' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <ListTodo size={20} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Project Roster</span>}
+          </button>
+          <button title="Team Members" onClick={() => { setActiveTab('team'); setIsSidebarOpen(false); }} className={`w-full text-left px-3 py-2.5 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'team' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <Users size={20} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Team Members</span>}
+          </button>
+          <button title="Standards Matrix" onClick={() => { setActiveTab('matrix'); setIsSidebarOpen(false); }} className={`w-full text-left px-3 py-2.5 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'matrix' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <TableProperties size={20} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Standards Matrix</span>}
+          </button>
+          <button title="Settings" onClick={() => { setActiveTab('settings'); setIsSidebarOpen(false); }} className={`w-full text-left px-3 py-2.5 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'settings' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <Settings2 size={20} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Settings</span>}
+          </button>
+        </div>
+
+        <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-4">
+          <div className={`flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'justify-between px-2'}`}>
+            {!isDesktopSidebarCollapsed && <span className="text-sm font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">Dark Mode</span>}
+            <button title="Toggle Dark Mode" onClick={() => setIsDarkMode(!isDarkMode)} className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shrink-0">
+              {isDarkMode ? <Sun size={18} className="text-yellow-400" /> : <Moon size={18} className="text-slate-600" />}
+            </button>
+          </div>
+          <button title="Export CSV" onClick={handleExport} className={`w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white py-2.5 rounded-xl font-semibold transition-colors text-sm ${isDesktopSidebarCollapsed ? 'px-0' : ''}`}>
+            <Download size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Export CSV</span>}
+          </button>
+          
+          <button 
+            onClick={toggleDesktopSidebar} 
+            className="hidden lg:flex items-center justify-center w-full p-2 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors mt-2"
+          >
+            {isDesktopSidebarCollapsed ? <ChevronRight size={20} /> : <div className="flex items-center gap-2 text-sm font-bold"><ChevronLeft size={20}/> Collapse</div>}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Wrapper */}
+      <div className="flex-1 flex flex-col h-screen overflow-hidden lg:relative">
+        
+        {/* Mobile Header */}
+        <header className="lg:hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2">
+            <div className="w-10 h-10 bg-gradient-to-br from-cyan-600 to-blue-700 dark:from-cyan-500 dark:to-blue-600 rounded-xl flex items-center justify-center shadow-md shadow-cyan-500/20 ring-1 ring-white/20">
+              <Logo size={20} />
+            </div>
+            <h1 className="font-bold text-slate-900 dark:text-white">Resource Tracker</h1>
+          </div>
+          <button onClick={toggleSidebar} className="p-2 -mr-2 text-slate-600 dark:text-slate-300">
+            <Menu size={24} />
+          </button>
+        </header>
+
+        {/* Top bar for configuration */}
+        {activeTab === 'dashboard' && (
+          <div className="bg-white/50 dark:bg-slate-950/50 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-6 py-4 shrink-0 flex flex-wrap gap-4 items-center justify-between sticky top-0 z-30">
+            <div className="flex items-center gap-4 flex-wrap">
+              <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-lg shadow-sm">
+                <label className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold">Forecast:</label>
+                <input type="range" min="5" max="52" value={forecastWeeks} onChange={e => setForecastWeeks(Number(e.target.value))} className="w-20 accent-cyan-500" />
+                <span className="text-cyan-700 dark:text-cyan-400 text-sm font-mono font-bold w-6">{forecastWeeks}w</span>
+              </div>
+              <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-lg shadow-sm">
+                <label className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold">Max Cap:</label>
+                <input type="number" value={maxCapacity} onChange={e => setMaxCapacity(Number(e.target.value))} className="w-12 bg-transparent text-cyan-700 dark:text-cyan-400 text-sm font-mono font-bold outline-none text-right" />
+              </div>
+              <div className="flex items-center gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-1.5 rounded-lg shadow-sm">
+                <label className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold border-r border-slate-200 dark:border-slate-700 pr-3 mr-1">Roles:</label>
+                <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
+                  <input type="checkbox" checked={showRolePM} onChange={e => setShowRolePM(e.target.checked)} className="accent-cyan-600 w-4 h-4" /> PM
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
+                  <input type="checkbox" checked={showRoleFA} onChange={e => setShowRoleFA(e.target.checked)} className="accent-cyan-600 w-4 h-4" /> FA
+                </label>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-4">
+              <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm ml-auto">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest flex items-center gap-1.5"><Settings2 size={14}/> Sandbox Mode</span>
+                <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
+                  <input type="checkbox" checked={sandboxMode} onChange={() => setSandboxMode(!sandboxMode)} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: sandboxMode ? '0%' : '50%' }}/>
+                  <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
+                </div>
+              </label>
+            </div>
+          </div>
+        )}
+
+        {/* Scrollable Main Area */}
+        <main className="flex-1 overflow-y-auto p-4 lg:p-8 relative">
+          {isLoading ? (
+            <div className="absolute inset-0 flex items-center justify-center bg-slate-50/50 dark:bg-slate-950/50 backdrop-blur-sm z-50">
+              <div className="flex flex-col items-center gap-4">
+                <Loader2 className="text-cyan-600 animate-spin" size={48} />
+                <p className="text-lg font-bold text-slate-600 dark:text-slate-400">Loading Database...</p>
+              </div>
+            </div>
+          ) : (
+            <div className="max-w-7xl mx-auto w-full h-full">
+
+              {activeTab === 'dashboard' && (
+                <div className="space-y-6">
+                
+                {sandboxMode && (
+                  <div className="bg-cyan-50 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/20 text-cyan-800 dark:text-cyan-100 p-4 flex gap-4 items-center rounded-xl text-base shadow-sm">
+                    <div className="w-8 h-8 rounded-full bg-cyan-100 dark:bg-cyan-500/20 flex items-center justify-center shrink-0">
+                      <ShieldAlert size={16} className="text-cyan-600 dark:text-cyan-400" />
+                    </div>
+                    <p className="text-sm"><strong>Sandbox Active:</strong> Adjust assignments and integration types inline within the Heatmap to simulate capacity impacts. Uncheck to revert.</p>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                  <KPICard 
+                    title="Portfolio" 
+                    icon={<TableProperties size={16} className="text-cyan-500" />}
+                    value={projects.length} 
+                    label="Projects" 
+                    drillDown={
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-slate-400">Enterprise</span>
+                          <span className="text-white font-mono">{projects.filter(p => p.clientSize === 'Enterprise').length}</span>
+                        </div>
+                        <div className="flex justify-between text-xs">
+                          <span className="text-slate-400">Mid-Market</span>
+                          <span className="text-white font-mono">{projects.filter(p => p.clientSize === 'Mid-Market').length}</span>
+                        </div>
+                      </div>
+                    }
+                  />
+                  <KPICard 
+                    title="Workload Split" 
+                    icon={<Zap size={16} className="text-indigo-500" />}
+                    value={forecasts.reduce((sum, f) => sum + f.currentTotalHours, 0) + 'h'} 
+                    label="Total / Wk" 
+                    drillDown={
+                      <div className="space-y-2">
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-cyan-400 font-bold">PM Role</span>
+                          <span className="text-white font-mono bg-cyan-900/40 px-1.5 rounded">{forecasts.reduce((sum, f) => sum + f.currentPMHours, 0)}h</span>
+                        </div>
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-indigo-400 font-bold">FA Role</span>
+                          <span className="text-white font-mono bg-indigo-900/40 px-1.5 rounded">{forecasts.reduce((sum, f) => sum + f.currentFAHours, 0)}h</span>
+                        </div>
+                      </div>
+                    }
+                  />
+                  <KPICard 
+                    title="Delayed" 
+                    icon={<Clock size={16} className="text-rose-500 animate-pulse" />}
+                    value={(() => {
+                      return projects.filter(p => {
+                        const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
+                        const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
+                        const avgWeeks = stageStd?.avgDurationWeeks || 0;
+                        const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
+                        const delayVal = avgWeeks > 0 ? weeksIn - avgWeeks : 0;
+                        return delayVal > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
+                      }).length;
+                    })()} 
+                    label="Active Issues"
+                    colorClass={projects.some(p => {
+                      const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
+                      const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
+                      const avgWeeks = stageStd?.avgDurationWeeks || 0;
+                      const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
+                      return (avgWeeks > 0 ? weeksIn - avgWeeks : 0) > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
+                    }) ? "text-rose-600 dark:text-rose-400" : "text-emerald-500"}
+                    drillDown={
+                      <div className="space-y-1 max-h-48 overflow-y-auto pr-1 customize-scrollbar pointer-events-auto">
+                        {(() => {
+                          const delayed = projects.filter(p => {
+                            const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
+                            const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
+                            const avgWeeks = stageStd?.avgDurationWeeks || 0;
+                            const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
+                            return (avgWeeks > 0 ? weeksIn - avgWeeks : 0) > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
+                          });
+                          return delayed.length > 0 ? delayed.map(p => {
+                            const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
+                            const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
+                            const avgWeeks = stageStd?.avgDurationWeeks || 0;
+                            const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
+                            const delay = avgWeeks > 0 ? weeksIn - avgWeeks : 0;
+                            return (
+                              <div key={p.id} className="flex justify-between items-center text-[10px] bg-rose-500/10 hover:bg-rose-500/20 p-2 rounded transition-colors group/item shrink-0">
+                                <div className="flex flex-col min-w-0 flex-1 mr-2">
+                                  <span className="text-rose-200 font-bold truncate group-hover/item:text-white transition-colors">{p.name}</span>
+                                  <span className="text-[9px] text-rose-400/60">{p.stage}</span>
+                                </div>
+                                <span className="text-rose-400 font-mono font-bold shrink-0">+{delay}w</span>
+                              </div>
+                            );
+                          }) : <div className="text-[10px] text-emerald-400 italic py-2">No delayed projects.</div>;
+                        })()}
+                      </div>
+                    }
+                  />
+                  <KPICard 
+                    title="Capacity Alerts" 
+                    icon={<ShieldAlert size={16} className={forecasts.filter(m => m.isOverCapacity).length > 0 ? "text-rose-500 animate-bounce" : "text-slate-400"} />}
+                    value={forecasts.filter(m => m.isOverCapacity).length} 
+                    label="Members @ Risk" 
+                    colorClass={forecasts.filter(m => m.isOverCapacity).length > 0 ? "text-rose-600 dark:text-rose-400" : "text-slate-400 dark:text-slate-500"}
+                    drillDown={
+                      <div className="space-y-1 max-h-48 overflow-y-auto pr-1 customize-scrollbar">
+                        {forecasts.filter(m => m.isOverCapacity).length > 0 ? (
+                          forecasts.filter(m => m.isOverCapacity).map(m => (
+                            <div key={m.id} className="flex justify-between items-center text-[10px] bg-rose-500/10 hover:bg-rose-500/20 p-2 rounded transition-colors group/item">
+                              <span className="text-rose-200 font-bold truncate mr-2 group-hover/item:text-white transition-colors">{m.name}</span>
+                              <span className="text-white font-mono font-bold shrink-0">{m.currentTotalHours}h</span>
+                            </div>
+                          ))
+                        ) : (
+                          <div className="text-[10px] text-emerald-400 italic py-2">Global capacity is healthy.</div>
+                        )}
+                      </div>
+                    }
+                  />
+                  <KPICard 
+                    title="Avg Utilization" 
+                    icon={<Cpu size={16} className="text-emerald-500" />}
+                    value={Math.round((forecasts.reduce((acc, f) => acc + f.currentTotalHours, 0) / (team.length * maxCapacity)) * 100) + '%'} 
+                    label="Global" 
+                    colorClass="text-emerald-600 dark:text-emerald-400"
+                    drillDown={
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-slate-400">Total Hours</span>
+                          <span className="text-white font-mono">{forecasts.reduce((sum, f) => sum + f.currentTotalHours, 0)}h</span>
+                        </div>
+                        <div className="flex justify-between text-xs">
+                          <span className="text-slate-400">Available</span>
+                          <span className="text-white font-mono">{team.length * maxCapacity}h</span>
+                        </div>
+                      </div>
+                    }
+                  />
+                </div>
+
+                <div className="space-y-6">
+                  {/* Heatmap Section */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                    <button 
+                      onClick={() => setIsHeatmapExpanded(!isHeatmapExpanded)}
+                      className="w-full flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800/30 border-b border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Cpu className="text-cyan-600" size={20} />
+                        <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest">Resource Heatmap & Allocations</h2>
+                      </div>
+                      <ChevronDown size={20} className={`text-slate-400 transition-transform duration-300 ${isHeatmapExpanded ? '' : '-rotate-90'}`} />
+                    </button>
+                    
+                    <AnimatePresence initial={false}>
+                      {isHeatmapExpanded && (
+                        <motion.div
+                          initial={{ height: 0 }}
+                          animate={{ height: "auto" }}
+                          exit={{ height: 0 }}
+                          transition={{ duration: 0.3, ease: "easeInOut" }}
+                          className="overflow-hidden"
+                        >
+                          <div className="p-4">
+                            <Heatmap 
+                              forecasts={forecasts} 
+                              maxCapacity={maxCapacity} 
+                              onUpdateProject={sandboxMode ? handleUpdateProjectSandbox : undefined}
+                              teamMembers={team}
+                            />
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+
+                  {/* Chart Section */}
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                    <button 
+                      onClick={() => setIsChartExpanded(!isChartExpanded)}
+                      className="w-full flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800/30 border-b border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Cpu className="text-indigo-600" size={20} />
+                        <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest">Predictive Forecast Analysis</h2>
+                      </div>
+                      <ChevronDown size={20} className={`text-slate-400 transition-transform duration-300 ${isChartExpanded ? '' : '-rotate-90'}`} />
+                    </button>
+                    
+                    <AnimatePresence initial={false}>
+                      {isChartExpanded && (
+                        <motion.div
+                          initial={{ height: 0 }}
+                          animate={{ height: "auto" }}
+                          exit={{ height: 0 }}
+                          transition={{ duration: 0.3, ease: "easeInOut" }}
+                          className="overflow-hidden"
+                        >
+                          <div className="p-4">
+                            <ForecastChart forecasts={forecasts} maxCapacity={maxCapacity} />
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </div>
+                
+              </div>
+            )}
+
+            {activeTab === 'projects' && (
+              <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-1">Project Roster</h2>
+                <ProjectManager projects={projects} teamMembers={team} forecasts={forecasts} onUpdateProjects={handleUpdateProjects} matrix={matrix} isSaving={isSaving} />
+              </div>
+            )}
+
+            {activeTab === 'team' && (
+              <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-1">Team Members</h2>
+                <TeamManager teamMembers={team} onUpdateTeam={handleUpdateTeam} isSaving={isSaving} />
+              </div>
+            )}
+
+            {activeTab === 'matrix' && (
+              <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-1">Standards Matrix</h2>
+                <MatrixManager matrix={matrix} onUpdateMatrix={handleUpdateMatrix} isSaving={isSaving} />
+              </div>
+            )}
+
+            {activeTab === 'settings' && (
+              <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm max-w-2xl">
+                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-6">Global Settings</h2>
+                
+                <div className="space-y-8">
+                  <div className="flex flex-col gap-2">
+                    <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Forecast Length (Weeks)</label>
+                    <p className="text-xs text-slate-500 mb-2">Adjust how far into the future the predictive models compile data.</p>
+                    <div className="flex items-center gap-4">
+                      <input type="range" min="5" max="52" value={forecastWeeks} onChange={e => setForecastWeeks(Number(e.target.value))} className="w-full max-w-md accent-cyan-600" />
+                      <span className="text-sm font-mono text-cyan-600 dark:text-cyan-400 font-bold bg-cyan-50 dark:bg-cyan-900/30 px-2 py-1 rounded">{forecastWeeks} weeks</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Max Capacity (Hours/Week)</label>
+                    <p className="text-xs text-slate-500 mb-2">The targeted 100% utilization threshold for members.</p>
+                    <input type="number" value={maxCapacity} onChange={e => setMaxCapacity(Number(e.target.value))} className="w-full max-w-[120px] bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 outline-none focus:border-cyan-500 font-mono text-slate-900 dark:text-slate-100" />
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Sandbox Mode</label>
+                    <p className="text-xs text-slate-500 mb-2">Enable drag-and-drop & drop-down overriding of project stages natively in the dashboard heatmap to simulate resource changes in real time.</p>
+                    <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 w-max px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
+                      <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
+                        <input type="checkbox" checked={sandboxMode} onChange={() => setSandboxMode(!sandboxMode)} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: sandboxMode ? '0%' : '50%' }}/>
+                        <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
+                      </div>
+                      <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{sandboxMode ? 'Enabled' : 'Disabled'}</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+            
+          </div>
+          )}
+        </main>
+      </div>
+
+      <Chatbot projects={projects} team={team} forecasts={forecasts} onAddProject={handleChatbotAddProject} />
+    </div>
+  );
+}

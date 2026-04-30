@@ -1,0 +1,685 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard } from '../types';
+import { format, parseISO, isValid, addWeeks, differenceInWeeks } from 'date-fns';
+import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock } from 'lucide-react';
+import { cn } from '../lib/utils';
+
+export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[]) => void, matrix: StageStandard[], isSaving?: boolean }) {
+  const [localProjects, setLocalProjects] = useState<Project[]>(projects);
+
+  // Sync with props when coming from API
+  useEffect(() => {
+    setLocalProjects(projects);
+  }, [projects]);
+  const [error, setError] = useState<string | null>(null);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  
+  // Filtering & Sorting State
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterStage, setFilterStage] = useState<string>('All Stages');
+  const [filterSize, setFilterSize] = useState<string>('All Sizes');
+  const [filterPM, setFilterPM] = useState<string>('All PMs');
+  const [filterFA, setFilterFA] = useState<string>('All FAs');
+  const [filterDelay, setFilterDelay] = useState<string>('All Statuses');
+  const [sortField, setSortField] = useState<keyof Project | 'pmName' | 'faName' | 'delay'>('name');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [isSavingLocal, setIsSavingLocal] = useState(false);
+  const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
+
+  const toggleExpand = (id: string) => {
+    const next = new Set(expandedProjects);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setExpandedProjects(next);
+  };
+
+  const STAGES = useMemo(() => {
+    const fromMatrix = matrix.map(m => m.stageName);
+    return Array.from(new Set([...fromMatrix, 'On Hold', 'Completed']));
+  }, [matrix]);
+
+  const SIZES: ClientSize[] = ['Enterprise', 'Mid-Market'];
+  const TYPES: IntegrationType[] = ['GPFY Integration', 'Customer Integration', 'Mixed Integration'];
+
+  const filteredAndSortedProjects = useMemo(() => {
+    return localProjects
+      .map(p => {
+        const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
+        const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
+        const avgWeeks = stageStd?.avgDurationWeeks || 0;
+        const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
+        const delayVal = avgWeeks > 0 ? weeksIn - avgWeeks : 0;
+        return { ...p, calculatedDelay: delayVal };
+      })
+      .filter(p => {
+        const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase());
+        const matchesStage = filterStage === 'All Stages' || (p.stage?.trim() === filterStage.trim());
+        const matchesSize = filterSize === 'All Sizes' || p.clientSize === filterSize;
+        const matchesPM = filterPM === 'All PMs' || p.pmId === filterPM;
+        const matchesFA = filterFA === 'All FAs' || p.faId === filterFA;
+        
+        let matchesDelay = true;
+        if (filterDelay === 'Delayed') matchesDelay = p.calculatedDelay > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
+        if (filterDelay === 'On Track') matchesDelay = p.calculatedDelay <= 0 || p.stage === 'Completed' || p.stage === 'On Hold';
+        
+        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay;
+      })
+      .sort((a, b) => {
+        let valA: any = a[sortField as keyof Project] || '';
+        let valB: any = b[sortField as keyof Project] || '';
+        
+        if (sortField === 'pmName') {
+          valA = teamMembers.find(t => t.id === a.pmId)?.name || '';
+          valB = teamMembers.find(t => t.id === b.pmId)?.name || '';
+        } else if (sortField === 'faName') {
+          valA = teamMembers.find(t => t.id === a.faId)?.name || '';
+          valB = teamMembers.find(t => t.id === b.faId)?.name || '';
+        } else if (sortField === 'stageStartDate') {
+          valA = a.stageStartDate ? new Date(a.stageStartDate).getTime() : 0;
+          valB = b.stageStartDate ? new Date(b.stageStartDate).getTime() : 0;
+        } else if (sortField === 'delay') {
+          valA = a.calculatedDelay;
+          valB = b.calculatedDelay;
+        }
+
+        if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
+        if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
+        return 0;
+      });
+  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, sortField, sortDirection, teamMembers, matrix]);
+
+  const toggleSort = (field: keyof Project | 'pmName' | 'faName' | 'delay') => {
+    if (sortField === field) {
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
+  const handleUpdate = (id: string, field: keyof Project, value: any) => {
+    setLocalProjects(prev => prev.map(p => {
+      if (p.id === id) {
+        let history = p.history || [];
+        const now = new Date().toISOString();
+
+        if (field === 'stage' && p.stage !== value) {
+          // Close current stage in history
+          const lastHistoryIdx = history.findIndex(h => h.stage === p.stage && !h.completedAt);
+          if (lastHistoryIdx > -1) {
+            history = history.map((h, i) => i === lastHistoryIdx ? { ...h, completedAt: now } : h);
+          } else {
+            // If not found (maybe initial load), add it closed
+            history = [...history, { stage: p.stage, startedAt: p.stageStartDate, completedAt: now }];
+          }
+          // Add new stage
+          history = [...history, { stage: value, startedAt: now }];
+
+          return { ...p, [field]: value, stageStartDate: now, history };
+        }
+        return { ...p, [field]: value };
+      }
+      return p;
+    }));
+    if (error) setError(null);
+  };
+
+  const getSuggestedMember = (proj: Partial<Project>, role: 'PM' | 'FA') => {
+    const roleMembers = teamMembers.filter(t => t.roles.includes(role));
+    if (roleMembers.length === 0) return '';
+    if (!forecasts || forecasts.length === 0) return roleMembers[0]?.id || '';
+    
+    let bestMember = roleMembers[0]?.id || '';
+    let minLoad = Infinity;
+
+    for (const member of roleMembers) {
+      const f = forecasts.find(fm => fm.id === member.id);
+      if (!f) {
+        if (minLoad > 0) {
+          minLoad = 0;
+          bestMember = member.id;
+        }
+        continue;
+      }
+      
+      const weeklyTotals: number[] = [];
+      f.projects.forEach(p => {
+        if (p.id !== proj.id) {
+          p.forecast.forEach((wk, idx) => {
+            weeklyTotals[idx] = (weeklyTotals[idx] || 0) + wk.hours;
+          });
+        }
+      });
+      const maxH = weeklyTotals.length > 0 ? Math.max(...weeklyTotals) : 0;
+      
+      const enterpriseCount = f.projects.filter(p => p.clientSize === 'Enterprise' && p.id !== proj.id).length;
+      let score = maxH;
+      if (proj.clientSize === 'Enterprise') {
+         score += enterpriseCount * 2;
+      }
+
+      if (score < minLoad) {
+        minLoad = score;
+        bestMember = f.id;
+      }
+    }
+    return bestMember;
+  };
+
+  const handleAdd = () => {
+    const newProj: Project = {
+      id: `p${Math.random().toString(36).substr(2, 9)}`,
+      name: 'New Project',
+      pmId: '',
+      faId: '',
+      clientSize: 'Mid-Market',
+      stage: 'Initial',
+      stageStartDate: new Date().toISOString(),
+      integrationType: 'Mixed Integration'
+    };
+    newProj.pmId = getSuggestedMember(newProj, 'PM');
+    newProj.faId = getSuggestedMember(newProj, 'FA');
+    setLocalProjects([newProj, ...localProjects]);
+    if (error) setError(null);
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target?.result as string;
+        const lines = text.split('\n').filter(l => l.trim().length > 0);
+        if (lines.length <= 1) return;
+        
+        const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+        const newProjects: Project[] = [];
+        const currentBatch = [...localProjects];
+
+        for (let i = 1; i < lines.length; i++) {
+          const vals = lines[i].split(',').map(v => v.trim());
+          const proj: any = {
+             id: `p${Math.random().toString(36).substr(2, 9)}`,
+             name: 'Imported Project',
+             clientSize: 'Mid-Market',
+             stage: 'Initial',
+             integrationType: 'Mixed Integration',
+             stageStartDate: new Date().toISOString()
+          };
+
+          headers.forEach((h, idx) => {
+            const val = vals[idx];
+            if (!val) return;
+            if (h.includes('name') || h.includes('project')) proj.name = val;
+            if (h.includes('pm')) {
+               const tm = teamMembers.find(t => t.name.toLowerCase() === val.toLowerCase());
+               if (tm) proj.pmId = tm.id;
+            }
+            if (h.includes('fa')) {
+               const tm = teamMembers.find(t => t.name.toLowerCase() === val.toLowerCase());
+               if (tm) proj.faId = tm.id;
+            }
+            if (h.includes('size')) {
+              if (SIZES.includes(val as any)) proj.clientSize = val;
+            }
+            if (h.includes('stage') && !h.includes('date')) {
+              if (STAGES.includes(val as any)) proj.stage = val;
+            }
+            if (h.includes('integration') || h.includes('type')) {
+              if (TYPES.includes(val as any)) proj.integrationType = val;
+            }
+            if (h.includes('date')) {
+              const d = new Date(val);
+              if (isValid(d)) proj.stageStartDate = d.toISOString();
+            }
+          });
+
+          if (!proj.pmId) proj.pmId = getSuggestedMember(proj, 'PM');
+          if (!proj.faId) proj.faId = getSuggestedMember(proj, 'FA');
+          
+          currentBatch.push(proj);
+          newProjects.push(proj as Project);
+        }
+
+        setLocalProjects(currentBatch);
+        setError(null);
+      } catch (err) {
+        setError('Failed to parse CSV block.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleDelete = (id: string) => {
+    setLocalProjects(prev => prev.filter(p => p.id !== id));
+    if (error) setError(null);
+  };
+
+  const handleSave = () => {
+    for (let i = 0; i < localProjects.length; i++) {
+      const p = localProjects[i];
+      if (!p.name || p.name.trim() === '') {
+        setError(`Row ${i + 1}: Project Name is required.`);
+        return;
+      }
+      if (!p.pmId) {
+        setError(`Row ${i + 1}: PM is required for project "${p.name}".`);
+        return;
+      }
+      if (!p.faId) {
+        setError(`Row ${i + 1}: FA is required for project "${p.name}".`);
+        return;
+      }
+      if (!p.stageStartDate) {
+        setError(`Row ${i + 1}: Stage Start Date is required for project "${p.name}".`);
+        return;
+      }
+      const parsedDate = new Date(p.stageStartDate);
+      if (!isValid(parsedDate)) {
+        setError(`Row ${i + 1}: Invalid Stage Start Date for project "${p.name}".`);
+        return;
+      }
+    }
+    setError(null);
+    onUpdateProjects(localProjects);
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 2000);
+  };
+
+  return (
+    <div className="w-full text-base">
+      <div className="flex flex-col gap-4 mb-6">
+        <div className="flex justify-between items-start">
+          <div className="flex gap-2 items-center flex-wrap">
+            <button onClick={handleAdd} className="flex items-center gap-1 text-sm bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors">
+              <Plus size={16} /> Add Project
+            </button>
+            <label className="flex items-center gap-1 text-sm bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer">
+              <Upload size={16} /> Import CSV
+              <input type="file" accept=".csv" className="hidden" onChange={handleFileUpload} />
+            </label>
+            <button 
+              onClick={handleSave} 
+              disabled={isSaving}
+              className="flex items-center gap-1 text-sm bg-cyan-600 text-white px-3 py-1.5 rounded hover:bg-cyan-500 transition-colors shadow-[0_0_10px_rgba(8,145,178,0.2)] disabled:opacity-50 font-bold"
+            >
+              {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              {isSaving ? 'Syncing...' : 'Save Changes'}
+            </button>
+            {saveSuccess && <span className="text-sm text-emerald-500 font-bold ml-2 animate-pulse">Changes Saved!</span>}
+          </div>
+          {error && (
+            <div className="bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-400 px-3 py-1.5 rounded flex items-center gap-2 text-sm animate-pulse">
+              <AlertCircle size={16} />
+              {error}
+            </div>
+          )}
+        </div>
+
+        {/* Search and Filters Bar */}
+        <div className="grid grid-cols-1 md:grid-cols-6 gap-3 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+            <input 
+              type="text" 
+              placeholder="Search project..." 
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs outline-none focus:border-cyan-500"
+            />
+          </div>
+          <select value={filterStage} onChange={e => setFilterStage(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none">
+            <option>All Stages</option>
+            {STAGES.map(s => <option key={s}>{s}</option>)}
+          </select>
+          <select value={filterSize} onChange={e => setFilterSize(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none">
+            <option>All Sizes</option>
+            {SIZES.map(s => <option key={s}>{s}</option>)}
+          </select>
+          <select value={filterDelay} onChange={e => setFilterDelay(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none">
+            <option>All Statuses</option>
+            <option>Delayed</option>
+            <option>On Track</option>
+          </select>
+          <select value={filterPM} onChange={e => setFilterPM(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none">
+            <option value="All PMs">All PMs</option>
+            {teamMembers.filter(t => t.roles.includes('PM')).map(tm => <option key={tm.id} value={tm.id}>{tm.name}</option>)}
+          </select>
+          <select value={filterFA} onChange={e => setFilterFA(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none">
+            <option value="All FAs">All FAs</option>
+            {teamMembers.filter(t => t.roles.includes('FA')).map(tm => <option key={tm.id} value={tm.id}>{tm.name}</option>)}
+          </select>
+        </div>
+      </div>
+      
+      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-[600px] overflow-y-auto shadow-sm">
+        <table className="w-full text-sm text-left relative">
+          <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase tracking-widest font-bold border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10 shadow-sm">
+            <tr>
+              <th className="p-3 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('name')}>
+                <div className="flex items-center gap-1">
+                  Project Name {sortField === 'name' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </div>
+              </th>
+              <th className="p-3 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('pmName')}>
+                <div className="flex items-center gap-1">
+                  PM {sortField === 'pmName' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </div>
+              </th>
+              <th className="p-3 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('faName')}>
+                <div className="flex items-center gap-1">
+                  FA {sortField === 'faName' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </div>
+              </th>
+              <th className="p-3 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('clientSize')}>
+                <div className="flex items-center gap-1">
+                  Size {sortField === 'clientSize' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </div>
+              </th>
+              <th className="p-3 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('stage')}>
+                <div className="flex items-center gap-1">
+                  Stage {sortField === 'stage' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </div>
+              </th>
+              <th className="p-3 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('integrationType')}>
+                <div className="flex items-center gap-1">
+                  Integration Type {sortField === 'integrationType' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </div>
+              </th>
+              <th className="p-3 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('stageStartDate')}>
+                <div className="flex items-center gap-1">
+                  Start Date {sortField === 'stageStartDate' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </div>
+              </th>
+              <th className="p-3 text-center cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('delay')}>
+                <div className="flex items-center gap-1 justify-center">
+                  Delay {sortField === 'delay' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </div>
+              </th>
+              <th className="p-3 text-center w-12"></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200 dark:divide-slate-800/50 text-slate-800 dark:text-slate-100">
+            {filteredAndSortedProjects.length === 0 ? (
+              <tr>
+                <td colSpan={10} className="p-8 text-center text-slate-400 italic bg-white dark:bg-slate-900 flex flex-col items-center gap-2">
+                  <Search size={32} className="opacity-20 mb-2" />
+                  No projects match your current filters.
+                </td>
+              </tr>
+            ) : filteredAndSortedProjects.map(p => {
+              // Safely extract the date portion for the input value
+              let dateValue = '';
+              const startDate = p.stageStartDate ? new Date(p.stageStartDate) : null;
+              if (startDate && isValid(startDate)) {
+                dateValue = startDate.toISOString().split('T')[0];
+              }
+              
+              const stageStandard = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
+              const avgWeeks = stageStandard?.avgDurationWeeks || 0;
+              const expectedCompletion = (startDate && isValid(startDate)) ? addWeeks(startDate, avgWeeks) : null;
+              
+              const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
+              const delay = avgWeeks > 0 ? weeksIn - avgWeeks : 0;
+              const isDelayed = delay > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
+              
+              const suggestedPM = getSuggestedMember(p, 'PM');
+              const suggestedFA = getSuggestedMember(p, 'FA');
+              const isExpanded = expandedProjects.has(p.id);
+
+              return (
+                <React.Fragment key={p.id}>
+                  <tr className={cn(
+                    "hover:bg-slate-50 dark:hover:bg-slate-800/40 bg-white dark:bg-slate-900/10 transition-colors",
+                    isDelayed && "bg-rose-50/50 dark:bg-rose-500/5 group"
+                  )}>
+                    <td className="p-2 border-l-4 border-l-transparent">
+                      <div className="flex items-center gap-2">
+                        <button onClick={() => toggleExpand(p.id)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                          {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                        </button>
+                        <input type="text" value={p.name} onChange={e => handleUpdate(p.id, 'name', e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200 font-medium" />
+                      </div>
+                    </td>
+                    <td className="p-2">
+                      <select value={p.pmId} onChange={e => handleUpdate(p.id, 'pmId', e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200">
+                        {teamMembers.filter(t => t.roles.includes('PM')).map(tm => (
+                          <option key={tm.id} value={tm.id}>
+                            {tm.name} {tm.id === suggestedPM ? ' (Suggested)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="p-2">
+                      <select value={p.faId} onChange={e => handleUpdate(p.id, 'faId', e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200">
+                        {teamMembers.filter(t => t.roles.includes('FA')).map(tm => (
+                          <option key={tm.id} value={tm.id}>
+                            {tm.name} {tm.id === suggestedFA ? ' (Suggested)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="p-2">
+                      <select value={p.clientSize} onChange={e => handleUpdate(p.id, 'clientSize', e.target.value as ClientSize)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200 font-bold">
+                        {SIZES.map(s => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                    </td>
+                    <td className="p-2">
+                      <div className="flex flex-col gap-0.5">
+                        <select value={p.stage} onChange={e => handleUpdate(p.id, 'stage', e.target.value as StageName)} className={cn(
+                          "w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200",
+                          isDelayed && "text-rose-600 dark:text-rose-400 font-bold"
+                        )}>
+                          {STAGES.map(s => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                        {expectedCompletion && (
+                          <span className={cn(
+                            "text-[10px] font-bold px-1",
+                            isDelayed ? "text-rose-500" : "text-slate-400"
+                          )}>
+                            Exp: {format(expectedCompletion, 'MMM d')}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="p-2">
+                      <select value={p.integrationType} onChange={e => handleUpdate(p.id, 'integrationType', e.target.value as IntegrationType)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200">
+                        {TYPES.map(s => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                    </td>
+                    <td className="p-2">
+                      <div className="flex flex-col gap-0.5">
+                        <input 
+                          type="date" 
+                          value={dateValue} 
+                          onChange={e => {
+                            const val = e.target.value;
+                            if (val) {
+                              handleUpdate(p.id, 'stageStartDate', new Date(val).toISOString());
+                            } else {
+                              handleUpdate(p.id, 'stageStartDate', '');
+                            }
+                          }} 
+                          className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200" style={{ colorScheme: 'auto' }} 
+                        />
+                      </div>
+                    </td>
+                    <td className="p-2 text-center">
+                      {isDelayed ? (
+                        <div className="flex flex-col items-center">
+                          <span className="text-xs font-black text-rose-600 dark:text-rose-400">+{delay}w</span>
+                          <Clock size={12} className="text-rose-400 animate-pulse" />
+                        </div>
+                      ) : (
+                        <span className="text-xs font-bold text-emerald-500">On Track</span>
+                      )}
+                    </td>
+                    <td className="p-2 text-center text-slate-400 dark:text-slate-500">
+                      <button onClick={() => handleDelete(p.id)} className="hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-500/10 transition-colors"><Trash2 size={16} /></button>
+                    </td>
+                  </tr>
+                  {isExpanded && (
+                    <tr className="bg-slate-50 dark:bg-slate-800/20">
+                      <td colSpan={10} className="p-4">
+                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-inner">
+                          <div className="flex items-center gap-2 mb-3 text-slate-600 dark:text-slate-400">
+                            <History size={16} />
+                            <h4 className="text-xs font-bold uppercase tracking-widest">Project Stage History & Timeline</h4>
+                          </div>
+                          
+                          <table className="w-full text-xs text-left border-collapse">
+                            <thead>
+                              <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 uppercase font-black tracking-tighter">
+                                <th className="py-2 pr-4">Stage Name</th>
+                                <th className="py-2 px-4">Started At</th>
+                                <th className="py-2 px-4">Completed At</th>
+                                <th className="py-2 px-4">Expected End</th>
+                                <th className="py-2 pl-4 text-right">Duration</th>
+                                <th className="py-2 pl-4 text-right">Delay</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-50 dark:divide-slate-800/30">
+                              {(() => {
+                                const allStandards = matrix.filter(m => m.clientSize === p.clientSize);
+                                const currentStageIdx = allStandards.findIndex(s => s.stageName === p.stage);
+                                
+                                // Identify integration stages (assume names matching integration types)
+                                const integrationStagesList = ['GPFY Integration', 'Customer Integration', 'Mixed Integration'];
+                                
+                                const filteredStandards = allStandards.filter(s => {
+                                  if (integrationStagesList.includes(s.stageName)) {
+                                    return s.stageName === p.integrationType;
+                                  }
+                                  return true;
+                                });
+
+                                let runningEndDate: Date | null = null;
+                                let projectTotalWeeks = 0;
+
+                                return (
+                                  <>
+                                    {filteredStandards.map((mStd, mIdx) => {
+                                      const historyEntry = (p.history || []).find(h => h.stage === mStd.stageName);
+                                      const isActive = p.stage === mStd.stageName;
+                                      const isFuture = currentStageIdx !== -1 && allStandards.findIndex(s => s.stageName === mStd.stageName) > currentStageIdx;
+                                      const isPast = currentStageIdx !== -1 && allStandards.findIndex(s => s.stageName === mStd.stageName) < currentStageIdx;
+
+                                      // Determine status class
+                                      let statusColor = "text-slate-400";
+                                      let statusText = "Pending";
+                                      
+                                      if (historyEntry?.completedAt || isPast) {
+                                        statusColor = "text-emerald-500";
+                                        statusText = "Completed";
+                                      } else if (isActive) {
+                                        statusColor = "text-cyan-500 font-bold italic";
+                                        statusText = "In Progress";
+                                      }
+
+                                      // Date Logic
+                                      let startAtDate: Date | null = null;
+                                      let endAtDate: Date | null = null;
+                                      let expectedEndDate: Date | null = null;
+                                      let durationWeeks: number | null = null;
+
+                                      if (historyEntry?.startedAt) {
+                                        startAtDate = new Date(historyEntry.startedAt);
+                                      } else if (isActive) {
+                                        startAtDate = new Date(p.stageStartDate);
+                                      } else if (isFuture && runningEndDate) {
+                                        startAtDate = runningEndDate;
+                                      }
+
+                                      if (historyEntry?.completedAt) {
+                                        endAtDate = new Date(historyEntry.completedAt);
+                                      } else if (isActive && startAtDate) {
+                                        // Estimate current stage completion
+                                        const weeksPassed = differenceInWeeks(new Date(), startAtDate);
+                                        const dur = Math.max(mStd.avgDurationWeeks, weeksPassed);
+                                        endAtDate = addWeeks(startAtDate, dur);
+                                      } else if (isFuture && startAtDate) {
+                                        endAtDate = addWeeks(startAtDate, mStd.avgDurationWeeks);
+                                      }
+
+                                      if (startAtDate) {
+                                        expectedEndDate = addWeeks(startAtDate, mStd.avgDurationWeeks);
+                                      }
+
+                                      if (historyEntry?.completedAt && startAtDate) {
+                                        durationWeeks = differenceInWeeks(new Date(historyEntry.completedAt), startAtDate);
+                                      } else if (isActive && startAtDate) {
+                                        durationWeeks = differenceInWeeks(new Date(), startAtDate);
+                                      } else if (isPast && !historyEntry) {
+                                        // Stage marked completed but no data
+                                        durationWeeks = null;
+                                      }
+                                      
+                                      const hAvg = mStd.avgDurationWeeks;
+                                      const hDelay = (durationWeeks !== null && hAvg > 0) ? durationWeeks - hAvg : 0;
+
+                                      // Update running end date for next stage estimation
+                                      if (endAtDate) {
+                                        runningEndDate = endAtDate;
+                                      }
+                                      
+                                      if (durationWeeks !== null) projectTotalWeeks += durationWeeks;
+                                      else if (isActive || isFuture) projectTotalWeeks += hAvg;
+
+                                      return (
+                                        <tr key={mIdx} className={cn(hDelay > 0 && isActive && "bg-rose-500/5")}>
+                                          <td className="py-2 pr-4 font-bold">{mStd.stageName}</td>
+                                          <td className="py-2 px-4 font-mono">{startAtDate && isValid(startAtDate) ? format(startAtDate, 'MMM d, yyyy') : '-'}</td>
+                                          <td className="py-2 px-4 font-mono">
+                                            {historyEntry?.completedAt ? (
+                                              <span className={statusColor}>{format(new Date(historyEntry.completedAt), 'MMM d, yyyy')}</span>
+                                            ) : (
+                                              <span className={statusColor}>{statusText}</span>
+                                            )}
+                                          </td>
+                                          <td className="py-2 px-4 font-mono text-slate-400">
+                                            {endAtDate && isValid(endAtDate) && !historyEntry?.completedAt ? (
+                                              <span className="text-cyan-600 dark:text-cyan-400 font-bold italic">Est: {format(endAtDate, 'MMM d, yy')}</span>
+                                            ) : (
+                                              expectedEndDate && isValid(expectedEndDate) ? format(expectedEndDate, 'MMM d, yyyy') : '-'
+                                            )}
+                                          </td>
+                                          <td className="py-2 pl-4 text-right font-mono">{durationWeeks !== null ? `${durationWeeks}w` : (isPast ? '-' : (mStd.avgDurationWeeks + 'w est'))}</td>
+                                          <td className="py-2 pl-4 text-right font-mono font-bold">
+                                            {hDelay > 0 ? <span className="text-rose-500">+{hDelay}w</span> : hDelay < 0 ? <span className="text-emerald-500">{hDelay}w</span> : '-'}
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                    {/* Summary Row */}
+                                    <tr className="border-t-2 border-slate-100 dark:border-slate-800 font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/40">
+                                      <td className="py-3 pr-4 px-2">PROJECT COMPLETION Est.</td>
+                                      <td colSpan={2}></td>
+                                      <td className="py-3 px-4 font-mono text-cyan-600 dark:text-cyan-400">
+                                        {runningEndDate && isValid(runningEndDate) ? format(runningEndDate, 'MMM d, yyyy') : 'TBD'}
+                                      </td>
+                                      <td className="py-3 pl-4 text-right font-mono">
+                                        {projectTotalWeeks} weeks
+                                      </td>
+                                      <td className="py-3 pl-4 text-right font-mono text-cyan-600 dark:text-cyan-400 tracking-tighter uppercase text-[10px]">Total Lifecycle</td>
+                                    </tr>
+                                  </>
+                                );
+                              })()}
+                            </tbody>
+                          </table>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,51 @@
+{
+  "team": [
+    { "id": "u1", "name": "Ron Villanueva", "roles": ["FA"] },
+    { "id": "u2", "name": "Adam Abad", "roles": ["FA"] },
+    { "id": "u3", "name": "Mike F", "roles": ["PM"] },
+    { "id": "u4", "name": "Jeff", "roles": ["PM", "FA"] }
+  ],
+  "matrix": [
+    { "id": "m1", "stageName": "Initial", "clientSize": "Mid-Market", "expectedHoursPM": 1, "expectedHoursFA": 1, "avgDurationWeeks": 1 },
+    { "id": "m2", "stageName": "Initial", "clientSize": "Enterprise", "expectedHoursPM": 2, "expectedHoursFA": 3, "avgDurationWeeks": 1 },
+    { "id": "m3", "stageName": "GPFY Integration", "clientSize": "Mid-Market", "expectedHoursPM": 0.5, "expectedHoursFA": 0.5, "avgDurationWeeks": 1 },
+    { "id": "m4", "stageName": "GPFY Integration", "clientSize": "Enterprise", "expectedHoursPM": 1, "expectedHoursFA": 1, "avgDurationWeeks": 1 },
+    { "id": "m5", "stageName": "Customer Integration", "clientSize": "Mid-Market", "expectedHoursPM": 1, "expectedHoursFA": 1, "avgDurationWeeks": 2 },
+    { "id": "m6", "stageName": "Customer Integration", "clientSize": "Enterprise", "expectedHoursPM": 2, "expectedHoursFA": 2, "avgDurationWeeks": 2 },
+    { "id": "m7", "stageName": "Mixed Integration", "clientSize": "Mid-Market", "expectedHoursPM": 1, "expectedHoursFA": 1, "avgDurationWeeks": 2 },
+    { "id": "m8", "stageName": "Mixed Integration", "clientSize": "Enterprise", "expectedHoursPM": 2, "expectedHoursFA": 2, "avgDurationWeeks": 2 },
+    { "id": "m9", "stageName": "Working Session", "clientSize": "Mid-Market", "expectedHoursPM": 2, "expectedHoursFA": 3, "avgDurationWeeks": 2 },
+    { "id": "m10", "stageName": "Working Session", "clientSize": "Enterprise", "expectedHoursPM": 4, "expectedHoursFA": 8, "avgDurationWeeks": 2 },
+    { "id": "m11", "stageName": "Pre Go-Live", "clientSize": "Mid-Market", "expectedHoursPM": 1, "expectedHoursFA": 1, "avgDurationWeeks": 1 },
+    { "id": "m12", "stageName": "Pre Go-Live", "clientSize": "Enterprise", "expectedHoursPM": 2, "expectedHoursFA": 2, "avgDurationWeeks": 1 },
+    { "id": "m13", "stageName": "Soft Go-Live", "clientSize": "Mid-Market", "expectedHoursPM": 1, "expectedHoursFA": 1, "avgDurationWeeks": 2 },
+    { "id": "m14", "stageName": "Soft Go-Live", "clientSize": "Enterprise", "expectedHoursPM": 2, "expectedHoursFA": 2, "avgDurationWeeks": 2 }
+  ],
+  "projects": [
+    { "id": "p1", "name": "Proofpoint", "pmId": "u3", "faId": "u1", "clientSize": "Mid-Market", "stage": "Pre Go-Live", "stageStartDate": "2026-04-09T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p2", "name": "Aveanna", "pmId": "u3", "faId": "u1", "clientSize": "Enterprise", "stage": "Working Session", "stageStartDate": "2026-04-30T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p3", "name": "Workiva", "pmId": "u4", "faId": "u1", "clientSize": "Mid-Market", "stage": "Soft Go-Live", "stageStartDate": "2026-02-06T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p4", "name": "Nkarta", "pmId": "u3", "faId": "u2", "clientSize": "Mid-Market", "stage": "On Hold", "stageStartDate": "2026-04-30T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p5", "name": "2U", "pmId": "u4", "faId": "u1", "clientSize": "Enterprise", "stage": "Mixed Integration", "stageStartDate": "2026-04-16T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p6", "name": "Greendot (QP)", "pmId": "u3", "faId": "u1", "clientSize": "Enterprise", "stage": "Pre Go-Live", "stageStartDate": "2026-04-16T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p7", "name": "Apollo", "pmId": "u3", "faId": "u2", "clientSize": "Mid-Market", "stage": "Pre Go-Live", "stageStartDate": "2026-03-06T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p8", "name": "Melinta", "pmId": "u3", "faId": "u2", "clientSize": "Mid-Market", "stage": "Working Session", "stageStartDate": "2026-01-09T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p9", "name": "Rigel", "pmId": "u3", "faId": "u2", "clientSize": "Mid-Market", "stage": "Working Session", "stageStartDate": "2026-01-09T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p10", "name": "Yext (QP)", "pmId": "u3", "faId": "u2", "clientSize": "Mid-Market", "stage": "On Hold", "stageStartDate": "2026-04-30T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p11", "name": "Puma (QP)", "pmId": "u3", "faId": "u1", "clientSize": "Mid-Market", "stage": "Soft Go-Live", "stageStartDate": "2026-04-02T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p12", "name": "Sumitomo", "pmId": "u3", "faId": "u1", "clientSize": "Enterprise", "stage": "On Hold", "stageStartDate": "2026-04-30T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p13", "name": "Cvent", "pmId": "u4", "faId": "u4", "clientSize": "Mid-Market", "stage": "Mixed Integration", "stageStartDate": "2026-04-09T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p14", "name": "Corcept (QP)", "pmId": "u4", "faId": "u2", "clientSize": "Mid-Market", "stage": "Soft Go-Live", "stageStartDate": "2026-04-02T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p15", "name": "DiscMedicine", "pmId": "u3", "faId": "u2", "clientSize": "Mid-Market", "stage": "On Hold", "stageStartDate": "2026-04-30T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p16", "name": "Wave Life", "pmId": "u3", "faId": "u2", "clientSize": "Mid-Market", "stage": "GPFY Integration", "stageStartDate": "2026-02-06T06:38:59.000Z", "integrationType": "GPFY Integration" },
+    { "id": "p17", "name": "Clear Street", "pmId": "u4", "faId": "u2", "clientSize": "Mid-Market", "stage": "Soft Go-Live", "stageStartDate": "2026-03-06T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p18", "name": "Latch (QP)", "pmId": "u3", "faId": "u2", "clientSize": "Mid-Market", "stage": "GPFY Integration", "stageStartDate": "2026-04-16T06:38:59.000Z", "integrationType": "GPFY Integration" },
+    { "id": "p19", "name": "Avalara", "pmId": "u4", "faId": "u1", "clientSize": "Enterprise", "stage": "Working Session", "stageStartDate": "2026-04-09T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p20", "name": "QP Evercommerce", "pmId": "u4", "faId": "u1", "clientSize": "Mid-Market", "stage": "Soft Go-Live", "stageStartDate": "2026-01-09T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p21", "name": "QP Remitly", "pmId": "u4", "faId": "u2", "clientSize": "Mid-Market", "stage": "GPFY Integration", "stageStartDate": "2026-04-02T06:38:59.000Z", "integrationType": "GPFY Integration" },
+    { "id": "p22", "name": "BeOne", "pmId": "u4", "faId": "u2", "clientSize": "Enterprise", "stage": "Working Session", "stageStartDate": "2026-04-16T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p23", "name": "RealPage", "pmId": "u4", "faId": "u1", "clientSize": "Enterprise", "stage": "Soft Go-Live", "stageStartDate": "2026-01-09T06:38:59.000Z", "integrationType": "Mixed Integration" },
+    { "id": "p24", "name": "Pinterest", "pmId": "u4", "faId": "u1", "clientSize": "Enterprise", "stage": "Customer Integration", "stageStartDate": "2026-04-02T06:38:59.000Z", "integrationType": "Customer Integration" },
+    { "id": "p25", "name": "Standardbio", "pmId": "u3", "faId": "u4", "clientSize": "Mid-Market", "stage": "Working Session", "stageStartDate": "2025-12-12T06:38:59.000Z", "integrationType": "Mixed Integration" }
+  ]
+}
