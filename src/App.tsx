@@ -30,32 +30,32 @@ function KPICard({ title, value, label, drillDown, icon, colorClass = "text-slat
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      <div className={`h-full bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col relative group transition-all duration-300 ${isHovered ? 'border-cyan-500/50 shadow-lg -translate-y-1' : ''} overflow-hidden`}>
+      <div className={`h-full bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col relative group transition-all duration-300 ${isHovered ? 'border-cyan-500/50 shadow-lg -translate-y-1' : ''} overflow-hidden`}>
         {/* Background Decor */}
         <div className={`absolute -right-4 -top-4 transition-all duration-500 pointer-events-none ${isHovered ? 'opacity-15 scale-110' : 'opacity-5'}`}>
-          {icon && <div className="scale-[3]">{icon}</div>}
+          {icon && <div className="scale-[2.5]">{icon}</div>}
         </div>
 
-        <div className="flex justify-between items-start mb-1 relative z-10">
-          <div className="flex items-center gap-2">
+        <div className="flex justify-between items-start mb-0.5 relative z-10">
+          <div className="flex items-center gap-1.5">
             {icon && (
-              <div className={`p-1.5 rounded-lg transition-all duration-300 ${isHovered ? 'bg-cyan-500 text-white scale-110 shadow-md shadow-cyan-500/20' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>
+              <div className={`p-1 rounded-lg transition-all duration-300 ${isHovered ? 'bg-cyan-500 text-white scale-110 shadow-md shadow-cyan-500/20' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>
                 {icon}
               </div>
             )}
-            <span className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{title}</span>
+            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{title}</span>
           </div>
           {drillDown && (
             <Info 
-              size={14} 
+              size={12} 
               className={`transition-colors duration-300 ${isHovered ? 'text-cyan-500' : 'text-slate-300 dark:text-slate-600'}`} 
             />
           )}
         </div>
         
-        <div className="flex items-baseline gap-2 relative z-10">
-          <span className={`text-3xl font-black font-mono tracking-tighter ${colorClass}`}>{value}</span>
-          <span className="text-xs font-bold text-slate-400 uppercase">{label}</span>
+        <div className="flex items-baseline gap-1.5 relative z-10">
+          <span className={`text-2xl font-black font-mono tracking-tighter ${colorClass}`}>{value}</span>
+          <span className="text-[10px] font-bold text-slate-400 uppercase">{label}</span>
         </div>
       </div>
       
@@ -241,22 +241,22 @@ export default function App() {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto py-6 px-4 space-y-2">
-          {!isDesktopSidebarCollapsed && <h2 className="px-2 text-xs font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-2 whitespace-nowrap">Main Menu</h2>}
-          <button title="Dashboard" onClick={() => { setActiveTab('dashboard'); setIsSidebarOpen(false); }} className={`w-full text-left px-3 py-2.5 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'dashboard' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <LayoutDashboard size={20} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Dashboard</span>}
+        <div className="flex-1 overflow-y-auto py-4 px-3 space-y-1.5">
+          {!isDesktopSidebarCollapsed && <h2 className="px-2 text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1 whitespace-nowrap">Main Menu</h2>}
+          <button title="Dashboard" onClick={() => { setActiveTab('dashboard'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'dashboard' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <LayoutDashboard size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Dashboard</span>}
           </button>
-          <button title="Project Roster" onClick={() => { setActiveTab('projects'); setIsSidebarOpen(false); }} className={`w-full text-left px-3 py-2.5 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'projects' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <ListTodo size={20} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Project Roster</span>}
+          <button title="Project Roster" onClick={() => { setActiveTab('projects'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'projects' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <ListTodo size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Project Roster</span>}
           </button>
-          <button title="Team Members" onClick={() => { setActiveTab('team'); setIsSidebarOpen(false); }} className={`w-full text-left px-3 py-2.5 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'team' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <Users size={20} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Team Members</span>}
+          <button title="Team Members" onClick={() => { setActiveTab('team'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'team' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <Users size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Team Members</span>}
           </button>
-          <button title="Standards Matrix" onClick={() => { setActiveTab('matrix'); setIsSidebarOpen(false); }} className={`w-full text-left px-3 py-2.5 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'matrix' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <TableProperties size={20} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Standards Matrix</span>}
+          <button title="Standards Matrix" onClick={() => { setActiveTab('matrix'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'matrix' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <TableProperties size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Standards Matrix</span>}
           </button>
-          <button title="Settings" onClick={() => { setActiveTab('settings'); setIsSidebarOpen(false); }} className={`w-full text-left px-3 py-2.5 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'settings' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <Settings2 size={20} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Settings</span>}
+          <button title="Settings" onClick={() => { setActiveTab('settings'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'settings' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <Settings2 size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Settings</span>}
           </button>
         </div>
 
@@ -267,9 +267,9 @@ export default function App() {
               {isDarkMode ? <Sun size={18} className="text-yellow-400" /> : <Moon size={18} className="text-slate-600" />}
             </button>
           </div>
-          <button title="Export CSV" onClick={handleExport} className={`w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white py-2.5 rounded-xl font-semibold transition-colors text-sm ${isDesktopSidebarCollapsed ? 'px-0' : ''}`}>
-            <Download size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Export CSV</span>}
-          </button>
+        <button title="Export CSV" onClick={handleExport} className={`w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white py-2 rounded-xl font-semibold transition-colors text-xs ${isDesktopSidebarCollapsed ? 'px-0' : ''}`}>
+          <Download size={16} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Export CSV</span>}
+        </button>
           
           <button 
             onClick={toggleDesktopSidebar} 
@@ -333,7 +333,7 @@ export default function App() {
         )}
 
         {/* Scrollable Main Area */}
-        <main className="flex-1 overflow-y-auto p-4 lg:p-8 relative">
+        <main className="flex-1 overflow-y-auto p-4 lg:p-6 relative">
           {isLoading ? (
             <div className="absolute inset-0 flex items-center justify-center bg-slate-50/50 dark:bg-slate-950/50 backdrop-blur-sm z-50">
               <div className="flex flex-col items-center gap-4">

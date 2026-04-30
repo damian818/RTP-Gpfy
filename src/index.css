@@ -14,6 +14,12 @@
   --color-brand-950: #042f2e;
 }
 
+@layer base {
+  html {
+    font-size: 14px;
+  }
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 .markdown-body p { margin-bottom: 0.75em; }

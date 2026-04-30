@@ -79,19 +79,19 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
   };
 
   return (
-    <div className="w-full text-base">
-      <div className="flex flex-col gap-4 mb-6">
+    <div className="w-full text-sm">
+      <div className="flex flex-col gap-3 mb-4">
         <div className="flex justify-between items-start">
           <div className="flex gap-2 items-center">
-            <button onClick={handleAdd} className="flex items-center gap-1 text-sm bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors">
-              <Plus size={16} /> Add Member
+            <button onClick={handleAdd} className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors">
+              <Plus size={14} /> Add Member
             </button>
             <button 
               onClick={handleSave} 
               disabled={isSaving}
-              className="flex items-center gap-1 text-sm bg-cyan-600 text-white px-3 py-1.5 rounded hover:bg-cyan-500 transition-colors shadow-[0_0_10px_rgba(8,145,178,0.2)] disabled:opacity-50 font-bold"
+              className="flex items-center gap-1 text-xs bg-cyan-600 text-white px-2 py-1 rounded hover:bg-cyan-500 transition-colors shadow-[0_0_10px_rgba(8,145,178,0.2)] disabled:opacity-50 font-bold"
             >
-              {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
               {isSaving ? 'Syncing...' : 'Save Changes'}
             </button>
             {saveSuccess && <span className="text-sm text-emerald-500 font-bold ml-2 animate-pulse">Changes Saved!</span>}
