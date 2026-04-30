@@ -36,7 +36,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
         if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
         return 0;
       });
-  }, [localTeam, searchQuery, filterRole, sortDirection]);
+  }, [localTeam, searchQuery, filterRole, sortDirection, filterActive]);
 
   // Sync with main state automatically (Debounced)
   useEffect(() => {
