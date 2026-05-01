@@ -123,16 +123,17 @@ export default function App() {
   const [showRoleFA, setShowRoleFA] = useState(true);
 
   // Derived state
+  const activeProjects = useMemo(() => projects.filter(p => !p.isChurned), [projects]);
+
   const forecasts = useMemo(() => {
     // Only forecast for active team members
     const activeTeam = team.filter(m => m.isActive !== false);
-    const activeProjects = projects.filter(p => !p.isChurned);
     let filteredTeam = activeTeam;
     if (!showRolePM && !showRoleFA) filteredTeam = [];
     else if (!showRolePM) filteredTeam = activeTeam.filter(m => m.roles.includes('FA'));
     else if (!showRoleFA) filteredTeam = activeTeam.filter(m => m.roles.includes('PM'));
     return generateTeamForecasts(filteredTeam, activeProjects, matrix, maxCapacity, new Date(), forecastWeeks);
-  }, [team, projects, matrix, maxCapacity, forecastWeeks, showRolePM, showRoleFA]);
+  }, [team, activeProjects, matrix, maxCapacity, forecastWeeks, showRolePM, showRoleFA]);
 
   const allForecastProjects = useMemo(() => {
     const seen = new Set<string>();
@@ -526,7 +527,7 @@ export default function App() {
                   <KPICard 
                     title="Portfolio" 
                     icon={<TableProperties size={16} className="text-cyan-500" />}
-                    value={projects.length} 
+                    value={activeProjects.length} 
                     label="Projects" 
                     drillDown={
                       <DrillDownList 
@@ -565,22 +566,22 @@ export default function App() {
                     title="Delayed" 
                     icon={<Clock size={16} className="text-rose-500 animate-pulse" />}
                     value={(() => {
-                      return projects.filter(p => {
+                      return activeProjects.filter(p => {
                         const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
                         const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
                         const avgWeeks = stageStd?.avgDurationWeeks || 0;
                         const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
                         const delayVal = avgWeeks > 0 ? weeksIn - avgWeeks : 0;
-                        return delayVal > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
+                        return delayVal > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold' && p.stage !== 'Churned';
                       }).length;
                     })()} 
                     label="Active Issues"
-                    colorClass={projects.some(p => {
+                    colorClass={activeProjects.some(p => {
                       const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
                       const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
                       const avgWeeks = stageStd?.avgDurationWeeks || 0;
                       const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
-                      return (avgWeeks > 0 ? weeksIn - avgWeeks : 0) > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
+                      return (avgWeeks > 0 ? weeksIn - avgWeeks : 0) > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold' && p.stage !== 'Churned';
                     }) ? "text-rose-600 dark:text-rose-400" : "text-emerald-500"}
                     drillDown={
                       <DrillDownList 
