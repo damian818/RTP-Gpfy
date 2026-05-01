@@ -89,11 +89,13 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     const uniqueMatrixStages = Array.from(new Set(matrixStages));
     
     // Supplement with system stages and actual project stages
-    const systemStages = ['Initial', 'On Hold', 'Done', 'Churned'];
+    // We keep 'Initial' as it's a common starting active stage, 
+    // but exclude terminal/system-handled stages from the filter list
+    const systemStagesToExclude = ['On Hold', 'Done', 'Churned'];
     const projectStages = projects.map(p => (p.stage || '').trim());
     
-    const allStages = Array.from(new Set([...uniqueMatrixStages, ...systemStages, ...projectStages]))
-      .filter(s => s !== '');
+    const allStages = Array.from(new Set([...uniqueMatrixStages, 'Initial', ...projectStages]))
+      .filter(s => s !== '' && !systemStagesToExclude.includes(s));
 
     // Sort: Matrix order first, then others alphabetically
     return allStages.sort((a, b) => {
