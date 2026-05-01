@@ -61,7 +61,7 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, 
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50 text-slate-700 dark:text-slate-200">
             {forecasts.map(member => {
-              const weekHours = selectedWeekIndex === 0 ? member.currentTotalHours : (member.aggregatedForecast[selectedWeekIndex - 1]?.hours ?? 0);
+              const weekHours = selectedWeekIndex === 0 ? member.currentTotalHours : (member.aggregatedForecast[selectedWeekIndex]?.hours ?? 0);
               const isOver = weekHours > maxCapacity;
               return (
                 <React.Fragment key={member.id}>
@@ -140,7 +140,7 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, 
                               {member.projects.length === 0 ? (
                                  <tr><td colSpan={8} className="p-3 text-center text-slate-400 dark:text-slate-500 italic">No active projects assigned.</td></tr>
                               ) : member.projects.map(proj => {
-                                const projWeekHours = selectedWeekIndex === 0 ? proj.currentHours : (proj.forecast[selectedWeekIndex - 1]?.hours ?? 0);
+                                const projWeekHours = selectedWeekIndex === 0 ? proj.currentHours : (proj.forecast[selectedWeekIndex]?.hours ?? 0);
                                 return (
                                 <tr key={proj.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                                   <td className="p-2 text-center">

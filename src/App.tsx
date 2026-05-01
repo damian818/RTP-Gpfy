@@ -158,14 +158,14 @@ export default function App() {
         pmTotal += member.currentPMHours;
         faTotal += member.currentFAHours;
       } else {
-        const week = member.aggregatedForecast[selectedWeekIndex - 1];
+        const week = member.aggregatedForecast[selectedWeekIndex];
         if (week) {
           total += week.hours;
           // Note: TeamMemberForecast currently doesn't break down PM/FA hours in aggregatedForecast beyond Week 0.
           // For simplicity in this demo, we'll assume the same ratio or just show total.
           // But I can actually calculate it from projects if I wanted to be precise.
           member.projects.forEach(p => {
-            const fw = p.forecast[selectedWeekIndex - 1];
+            const fw = p.forecast[selectedWeekIndex];
             if (fw) {
               // We'd need to know if the member is PM or FA for this project
               const isPM = p.pmId === member.id;
