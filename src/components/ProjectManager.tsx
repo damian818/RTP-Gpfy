@@ -124,8 +124,15 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         
         // Robust stage matching
         const currentStage = (p.stage || '').trim();
+        const preChurnStage = (p.preChurnStage || '').trim();
         const targetStage = filterStage.trim();
-        const matchesStage = filterStage === 'All Stages' || currentStage === targetStage;
+        
+        // If viewing churned, we allow matching either the current 'Churned' stage OR the stage it was in before churning
+        let matchesStage = filterStage === 'All Stages' || currentStage === targetStage;
+        if (showChurned && !matchesStage) {
+          matchesStage = preChurnStage === targetStage;
+        }
+
         const matchesSize = filterSize === 'All Sizes' || p.clientSize === filterSize;
         const matchesPM = filterPM === 'All PMs' || p.pmId === filterPM;
         const matchesFA = filterFA === 'All FAs' || p.faId === filterFA;
@@ -160,7 +167,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
         return 0;
       });
-  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, sortField, sortDirection, teamMembers, matrix]);
+  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, showChurned, sortField, sortDirection, teamMembers, matrix]);
 
   const toggleSort = (field: keyof Project | 'pmName' | 'faName' | 'delay') => {
     if (sortField === field) {
@@ -399,11 +406,30 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     setLocalProjects(prev => prev.map(p => {
       if (p.id === id) {
         const isChurning = !p.isChurned;
+        
+        let targetStage: StageName = p.stage;
+        let preChurnStage = p.preChurnStage;
+
+        if (isChurning) {
+          // Churning: save current stage and set to Churned
+          preChurnStage = p.stage;
+          targetStage = 'Churned' as any;
+        } else {
+          // Unchurning: restore from preChurnStage or history or default
+          if (p.preChurnStage && p.preChurnStage !== 'Churned') {
+            targetStage = p.preChurnStage;
+          } else {
+            const lastActive = p.history?.slice().reverse().find(h => h.stage !== 'Churned' && h.stage !== 'Done' && h.stage !== 'On Hold');
+            targetStage = lastActive ? lastActive.stage : 'Initial' as any;
+          }
+        }
+
         return { 
           ...p, 
           isChurned: isChurning,
-          stage: isChurning ? 'Churned' : p.stage,
-          stageStartDate: isChurning ? new Date().toISOString() : p.stageStartDate
+          preChurnStage,
+          stage: targetStage,
+          stageStartDate: new Date().toISOString()
         };
       }
       return p;

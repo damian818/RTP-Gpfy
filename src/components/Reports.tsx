@@ -249,12 +249,17 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
                   </button>
                   <div className="overflow-y-auto px-1 customize-scrollbar">
                     {allProjects.map(p => (
-                      <button 
+                      <div 
                         key={p.id}
-                        onClick={() => toggleProject(p.id)}
-                        className="w-full text-left px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg flex items-center gap-3 transition-colors text-xs"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleProject(p.id);
+                        }}
+                        className="w-full text-left px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg flex items-center gap-3 transition-colors text-xs cursor-pointer group"
                       >
-                        {selectedProjectIds.includes(p.id) ? <CheckSquare size={14} className="text-cyan-600" /> : <Square size={14} className="text-slate-400" />}
+                        <div className="shrink-0">
+                          {selectedProjectIds.includes(p.id) ? <CheckSquare size={14} className="text-cyan-600" /> : <Square size={14} className="text-slate-400 group-hover:text-slate-500" />}
+                        </div>
                         <span className={cn(
                           "truncate flex items-center gap-2", 
                           selectedProjectIds.includes(p.id) ? "font-bold text-slate-900 dark:text-slate-100" : "text-slate-500"
@@ -262,7 +267,7 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
                           {p.name}
                           {p.isChurned && <span className="text-[8px] bg-amber-100 dark:bg-amber-900/30 text-amber-600 px-1 rounded uppercase font-black">Churned</span>}
                         </span>
-                      </button>
+                      </div>
                     ))}
                   </div>
                 </motion.div>
