@@ -132,7 +132,7 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
             <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">High Risk size</h3>
           </div>
           <div className="flex flex-col">
-            <span className="text-xl font-black text-slate-900 dark:text-white">{analytics.sizeData.sort((a,b) => b.avgDelay - a.avgDelay)[0]?.name || 'N/A'}</span>
+            <span className="text-xl font-black text-slate-900 dark:text-white">{[...analytics.sizeData].sort((a,b) => b.avgDelay - a.avgDelay)[0]?.name || 'N/A'}</span>
             <span className="text-[10px] font-bold text-cyan-600 uppercase">Heaviest Delay Profile</span>
           </div>
         </div>
@@ -145,7 +145,7 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
             <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Complex Profile</h3>
           </div>
           <div className="flex flex-col">
-            <span className="text-xl font-black text-slate-900 dark:text-white truncate">{analytics.typeData.sort((a,b) => b.avgDelay - a.avgDelay)[0]?.name || 'N/A'}</span>
+            <span className="text-xl font-black text-slate-900 dark:text-white truncate">{[...analytics.typeData].sort((a,b) => b.avgDelay - a.avgDelay)[0]?.name || 'N/A'}</span>
             <span className="text-[10px] font-bold text-indigo-600 uppercase">Integration Bottleneck</span>
           </div>
         </div>

@@ -582,8 +582,6 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                     />
                   </div>
 
-                  <div className="invisible md:visible"></div>
-
                   <div>
                     <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Assign PM</label>
                     <select 
