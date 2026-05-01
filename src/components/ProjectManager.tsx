@@ -526,7 +526,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                   </div>
                 </div>
                 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div className="md:col-span-2">
                     <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Project Name</label>
                     <input 

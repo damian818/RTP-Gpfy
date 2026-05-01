@@ -54,20 +54,23 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
     const stageMetrics: Record<string, { totalDelay: number, count: number, totalDuration: number }> = {};
     reportData.forEach(p => {
       p.stageAnalysis.forEach(s => {
+        if (!s.stage) return; // Guard against empty stages
         if (!stageMetrics[s.stage]) {
           stageMetrics[s.stage] = { totalDelay: 0, count: 0, totalDuration: 0 };
         }
-        stageMetrics[s.stage].totalDelay += s.delay;
-        stageMetrics[s.stage].totalDuration += s.duration;
+        stageMetrics[s.stage].totalDelay += s.delay || 0;
+        stageMetrics[s.stage].totalDuration += s.duration || 0;
         stageMetrics[s.stage].count += 1;
       });
     });
 
-    const bottleneckData = Object.entries(stageMetrics).map(([stage, m]) => ({
-      stage,
-      avgDelay: Number((m.totalDelay / m.count).toFixed(1)),
-      avgDuration: Number((m.totalDuration / m.count).toFixed(1))
-    })).sort((a, b) => b.avgDelay - a.avgDelay);
+    const bottleneckData = Object.entries(stageMetrics)
+      .filter(([stage]) => stage !== 'Done' && stage !== 'On Hold') // Only filter active bottleneck stages
+      .map(([stage, m]) => ({
+        stage,
+        avgDelay: Number((m.totalDelay / m.count).toFixed(1)),
+        avgDuration: Number((m.totalDuration / m.count).toFixed(1))
+      })).sort((a, b) => b.avgDelay - a.avgDelay);
 
     // 2. Assignee Performance (Avg Project Delay)
     const assigneeMetrics: Record<string, { totalDelay: number, projectCount: number }> = {};
@@ -114,10 +117,10 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
     }));
 
     return {
-      bottleneckData,
-      assigneeData,
-      sizeData,
-      typeData
+      bottleneckData: bottleneckData.length > 0 ? bottleneckData : [{ stage: 'No Data', avgDelay: 0, avgDuration: 0 }],
+      assigneeData: assigneeData.length > 0 ? assigneeData : [{ name: 'No Team', role: '', avgDelay: 0, projectCount: 0 }],
+      sizeData: sizeData.length > 0 ? sizeData : [{ name: 'None', avgDelay: 0 }],
+      typeData: typeData.length > 0 ? typeData : [{ name: 'None', avgDelay: 0 }]
     };
   }, [projects, team, matrix]);
 
