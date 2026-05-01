@@ -156,10 +156,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         const matchesCompleted = showCompleted ? p.isCompleted === true : p.isCompleted !== true;
         const matchesOnHold = showOnHold ? p.isOnHold === true : p.isOnHold !== true;
         
-        let matchesMyOnly = true;
-        if (filterMyOnly && currentMemberId) {
-          matchesMyOnly = p.pmId === currentMemberId || p.faId === currentMemberId;
-        }
+        const matchesMyOnly = filterMyOnly && currentMemberId ? (p.pmId === currentMemberId || p.faId === currentMemberId) : true;
         
         return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay && matchesChurn && matchesCompleted && matchesOnHold && matchesMyOnly;
       })
@@ -927,7 +924,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                           type="text" 
                           value={p.name} 
                           onChange={e => handleUpdate(p.id, 'name', e.target.value)} 
-                          disabled={!isManager}
+                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
                           className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-medium text-xs shadow-sm disabled:cursor-not-allowed" 
                         />
                       </div>
@@ -936,7 +933,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                       <select 
                         value={p.pmId} 
                         onChange={e => handleUpdate(p.id, 'pmId', e.target.value)} 
-                        disabled={!isManager}
+                        disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {p.pmId === '' && <option value="">Select PM</option>}
@@ -951,7 +948,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                       <select 
                         value={p.faId} 
                         onChange={e => handleUpdate(p.id, 'faId', e.target.value)} 
-                        disabled={!isManager}
+                        disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {p.faId === '' && <option value="">Select FA</option>}
@@ -1056,11 +1053,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                         >
                           <ZapOff size={14} />
                         </button>
-                        {isManager && (
-                          <button onClick={() => handleDelete(p.id)} className="hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-500/10 transition-colors">
+                        {isManager || (currentMemberId && (p.pmId === currentMemberId || p.faId === currentMemberId)) ? (
+                          <button onClick={() => handleDelete(p.id)} title="Delete Project" className="hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-500/10 transition-colors">
                             <Trash2 size={14} />
                           </button>
-                        )}
+                        ) : null}
                       </div>
                     </td>
                   </tr>

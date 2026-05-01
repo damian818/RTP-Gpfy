@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { generateTeamForecasts } from './lib/domain';
-import { exportToCSV } from './lib/utils';
+import { exportToCSV, cn } from './lib/utils';
 import { Heatmap } from './components/Heatmap';
 import { ForecastChart } from './components/ForecastChart';
 import { ProjectManager } from './components/ProjectManager';
@@ -9,13 +9,13 @@ import { TeamManager } from './components/TeamManager';
 import { Chatbot } from './components/Chatbot';
 import { differenceInWeeks, isValid, parseISO } from 'date-fns';
 import { Reports } from './components/Reports';
-import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut } from 'lucide-react';
+import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut, User } from 'lucide-react';
 import { Project, TeamMember, StageStandard, AssignmentChange, ProjectForecast, UserSettings } from './types';
 import { api } from './services/api';
 import { motion, AnimatePresence } from 'motion/react';
 import { supabase } from './lib/supabase';
 import { Login } from './components/Login';
-import { User } from '@supabase/supabase-js';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 
 import { DrillDownList } from './components/DrillDownList';
 
@@ -90,7 +90,7 @@ function KPICard({ title, value, label, drillDown, icon, colorClass = "text-slat
 }
 
 export default function App() {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<SupabaseUser | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -137,6 +137,9 @@ export default function App() {
   const [showRoleFA, setShowRoleFA] = useState(true);
 
   // Derived state
+  const [isSupervisorMode, setIsSupervisorMode] = useState(true);
+
+  // Derived state
   const currentUserMember = useMemo(() => {
     if (!user?.email) return null;
     return team.find(t => t.email?.toLowerCase() === user.email?.toLowerCase());
@@ -144,30 +147,27 @@ export default function App() {
 
   const isManager = useMemo(() => {
     // Bootstrap: The primary user email is granted Manager status to prevent lockouts
-    if (user?.email?.toLowerCase() === 'damian@gappify.com') return true;
-    return currentUserMember?.adminRole === 'System Manager';
-  }, [currentUserMember, user?.email]);
+    // Added Supervisor Mode toggle for testing purposes for this specific user
+    const baseRole = currentUserMember?.adminRole === 'System Manager' || user?.email?.toLowerCase() === 'damian@gappify.com';
+    return baseRole && isSupervisorMode;
+  }, [currentUserMember, user?.email, isSupervisorMode]);
 
   const activeProjects = useMemo(() => {
     let filtered = projects;
     
-    // RBAC: System Users only see their own projects
-    if (!isManager && currentUserMember) {
-      filtered = filtered.filter(p => p.pmId === currentUserMember.id || p.faId === currentUserMember.id);
-    }
-
     if (!includeInactive) {
       filtered = filtered.filter(p => !p.isChurned && !p.isCompleted && !p.isOnHold);
     }
+    
     if (filterMyProjects && currentUserMember) {
       filtered = filtered.filter(p => p.pmId === currentUserMember.id || p.faId === currentUserMember.id);
     }
     return filtered;
-  }, [projects, includeInactive, filterMyProjects, currentUserMember, isManager]);
+  }, [projects, includeInactive, filterMyProjects, currentUserMember]);
 
   const forecasts = useMemo(() => {
-    // Only forecast for active team members
-    const activeTeam = team.filter(m => m.isActive !== false);
+    // Only forecast for active team members who have PM or FA roles assigned
+    const activeTeam = team.filter(m => m.isActive !== false && (m.roles.includes('PM') || m.roles.includes('FA')));
     let filteredTeam = activeTeam;
     if (!showRolePM && !showRoleFA) filteredTeam = [];
     else if (!showRolePM) filteredTeam = activeTeam.filter(m => m.roles.includes('FA'));
@@ -492,9 +492,11 @@ export default function App() {
           <button title="Project Roster" onClick={() => { setActiveTab('projects'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'projects' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
             <ListTodo size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Project Roster</span>}
           </button>
-          <button title="Performance Reports" onClick={() => { setActiveTab('reports'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'reports' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <BarChart3 size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Performance Reports</span>}
-          </button>
+          {isManager && (
+            <button title="Performance Reports" onClick={() => { setActiveTab('reports'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'reports' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+              <BarChart3 size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Performance Reports</span>}
+            </button>
+          )}
           
           {isManager && (
             <>
@@ -512,7 +514,29 @@ export default function App() {
           </button>
         </div>
 
-        <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-4">
+        <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-3">
+          {user?.email?.toLowerCase() === 'damian@gappify.com' && (
+            <button 
+              onClick={() => setIsSupervisorMode(!isSupervisorMode)}
+              className={cn(
+                "w-full text-left px-2.5 py-2 rounded-xl font-bold transition-all flex items-center border mb-1 group shadow-sm",
+                isSupervisorMode 
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-900/20 dark:border-emerald-800 dark:text-emerald-400" 
+                  : "bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400"
+              )}
+            >
+              <div className="shrink-0 mr-3">
+                {isSupervisorMode ? <ShieldAlert size={18} className="text-emerald-500" /> : <User size={18} />}
+              </div>
+              {!isDesktopSidebarCollapsed && (
+                <div className="flex flex-col">
+                  <span className="text-[10px] uppercase tracking-wider opacity-60 leading-none mb-0.5">Test View</span>
+                  <span className="text-[11px] leading-tight">{isSupervisorMode ? 'Supervisor View' : 'Standard User'}</span>
+                </div>
+              )}
+            </button>
+          )}
+
           <div className={`flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'justify-between px-2'}`}>
             {!isDesktopSidebarCollapsed && <span className="text-sm font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">Dark Mode</span>}
             <button title="Toggle Dark Mode" onClick={() => setIsDarkMode(!isDarkMode)} className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shrink-0">
