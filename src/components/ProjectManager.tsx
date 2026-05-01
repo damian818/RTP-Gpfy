@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard, AssignmentChange } from '../types';
 import { format, parseISO, isValid, addWeeks, differenceInWeeks } from 'date-fns';
-import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users } from 'lucide-react';
+import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -60,6 +60,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [filterPM, setFilterPM] = useState<string>('All PMs');
   const [filterFA, setFilterFA] = useState<string>('All FAs');
   const [filterDelay, setFilterDelay] = useState<string>('All Statuses');
+  const [showChurned, setShowChurned] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectPM, setNewProjectPM] = useState('');
@@ -133,7 +134,9 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         if (filterDelay === 'Delayed') matchesDelay = p.calculatedDelay > 0 && p.stage !== 'Done' && p.stage !== 'On Hold';
         if (filterDelay === 'On Track') matchesDelay = p.calculatedDelay <= 0 || p.stage === 'Done' || p.stage === 'On Hold';
         
-        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay;
+        const matchesChurn = showChurned ? p.isChurned === true : p.isChurned !== true;
+        
+        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay && matchesChurn;
       })
       .sort((a, b) => {
         let valA: any = a[sortField as keyof Project] || '';
@@ -392,6 +395,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     if (error) setError(null);
   };
 
+  const handleChurn = (id: string) => {
+    setLocalProjects(prev => prev.map(p => p.id === id ? { ...p, isChurned: !p.isChurned } : p));
+    if (error) setError(null);
+  };
+
   const handleSave = () => {
     for (let i = 0; i < localProjects.length; i++) {
       const p = localProjects[i];
@@ -503,6 +511,18 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             <option value="All FAs">All FAs</option>
             {teamMembers.filter(t => t.roles.includes('FA')).map(tm => <option key={tm.id} value={tm.id}>{tm.name}</option>)}
           </select>
+          <button 
+            onClick={() => setShowChurned(!showChurned)}
+            className={cn(
+              "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
+              showChurned 
+                ? "bg-amber-100 dark:bg-amber-900/30 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-400" 
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
+            )}
+          >
+            <ZapOff size={14} />
+            {showChurned ? 'Viewing Churned' : 'Active Only'}
+          </button>
         </div>
       </div>
 
@@ -798,7 +818,21 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                       )}
                     </td>
                     <td className="p-1 px-2 text-center text-slate-400 dark:text-slate-500">
-                      <button onClick={() => handleDelete(p.id)} className="hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-500/10 transition-colors"><Trash2 size={14} /></button>
+                      <div className="flex items-center justify-center gap-1">
+                        <button 
+                          onClick={() => handleChurn(p.id)} 
+                          title={p.isChurned ? "Unchurn Project" : "Churn Project (Move to History)"}
+                          className={cn(
+                            "p-1 rounded transition-colors",
+                            p.isChurned 
+                              ? "text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-500/10" 
+                              : "hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-500/10"
+                          )}
+                        >
+                          <ZapOff size={14} />
+                        </button>
+                        <button onClick={() => handleDelete(p.id)} className="hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-500/10 transition-colors"><Trash2 size={14} /></button>
+                      </div>
                     </td>
                   </tr>
                   {isExpanded && (

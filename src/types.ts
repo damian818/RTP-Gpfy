@@ -30,6 +30,7 @@ export interface Project {
   stage: StageName;
   stageStartDate: string; // ISO string
   integrationType: IntegrationType;
+  isChurned?: boolean;
   history?: {
     stage: StageName;
     startedAt: string;

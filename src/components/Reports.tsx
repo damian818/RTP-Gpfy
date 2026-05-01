@@ -1,13 +1,25 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Project, TeamMember, StageStandard } from '../types';
-import { differenceInWeeks, parseISO, isValid, addWeeks } from 'date-fns';
+import { differenceInWeeks, parseISO, isValid, addWeeks, subWeeks, isAfter, isBefore } from 'date-fns';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
-import { BarChart3, TrendingUp, AlertTriangle, Users, Layout, Zap, Clock } from 'lucide-react';
-import { motion } from 'motion/react';
+import { BarChart3, TrendingUp, AlertTriangle, Users, Layout, Zap, Clock, Filter, CheckSquare, Square, ChevronDown } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 
-export function Reports({ projects, team, matrix }: { projects: Project[], team: TeamMember[], matrix: StageStandard[] }) {
+export function Reports({ projects: allProjects, team, matrix }: { projects: Project[], team: TeamMember[], matrix: StageStandard[] }) {
+  const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>(allProjects.map(p => p.id));
+  const [roleFilter, setRoleFilter] = useState<'PM' | 'FA' | 'Both'>('Both');
+  const [historyWeeks, setHistoryWeeks] = useState(12);
+  const [forecastWeeks, setForecastWeeks] = useState(12);
+  const [isProjectFilterOpen, setIsProjectFilterOpen] = useState(false);
+
+  const projects = useMemo(() => {
+    return allProjects.filter(p => selectedProjectIds.includes(p.id));
+  }, [allProjects, selectedProjectIds]);
+
   const analytics = useMemo(() => {
+    const historyThreshold = subWeeks(new Date(), historyWeeks);
+    
     const reportData = projects.map(p => {
       let history = p.history || [];
       
@@ -25,7 +37,14 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
         }];
       }
 
-      const stageAnalysis = history.map(h => {
+      // Filter history by time window
+      const filteredHistory = history.filter(h => {
+        const started = parseISO(h.startedAt);
+        const completed = h.completedAt ? parseISO(h.completedAt) : new Date();
+        return isAfter(completed, historyThreshold);
+      });
+
+      const stageAnalysis = filteredHistory.map(h => {
         const standard = matrix.find(m => m.stageName === h.stage && m.clientSize === p.clientSize);
         const duration = h.completedAt 
           ? differenceInWeeks(parseISO(h.completedAt), parseISO(h.startedAt))
@@ -77,7 +96,13 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
     // 2. Assignee Performance & Specialization
     const assigneeMetrics: Record<string, { totalDelay: number, totalDuration: number, projectCount: number, stages: Record<string, number> }> = {};
     reportData.forEach(p => {
-      [p.pmId, p.faId].forEach(id => {
+      const ids = [];
+      if (roleFilter === 'Both' || roleFilter === 'PM') ids.push(p.pmId);
+      if (roleFilter === 'Both' || roleFilter === 'FA') ids.push(p.faId);
+
+      const uniqueIds = Array.from(new Set(ids));
+
+      uniqueIds.forEach(id => {
         if (!id) return;
         if (!assigneeMetrics[id]) {
           assigneeMetrics[id] = { totalDelay: 0, totalDuration: 0, projectCount: 0, stages: {} };
@@ -97,7 +122,7 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
       const bestStage = Object.entries(m.stages).sort((a, b) => a[1] - b[1])[0]?.[0] || 'N/A';
       return {
         name: team.find(t => t.id === id)?.name || 'Unknown',
-        role: team.find(t => t.id === id)?.roles[0] || 'Unknown',
+        role: team.find(t => t.id === id)?.roles.join('/') || 'Unknown',
         avgDelay: Number((m.totalDelay / m.projectCount).toFixed(1)),
         efficiency: Number((m.totalDuration / (m.projectCount * 10 || 1)).toFixed(2)), // Abstract ratio
         bestStage,
@@ -133,6 +158,7 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
     const avgAssigneeDelay = Number((assigneeData.reduce((sum: number, a) => sum + a.avgDelay, 0) / (assigneeData.length || 1)).toFixed(1));
 
     // 4. Go-Live Forecast (Estimated Go-Live Dates)
+    const forecastLimit = addWeeks(new Date(), forecastWeeks);
     const goLiveForecast = projects
       .filter(p => p.stage !== 'Completed' && p.stage !== 'On Hold')
       .map(p => {
@@ -157,8 +183,8 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
           size: p.clientSize
         };
       })
-      .sort((a, b) => a.date.getTime() - b.date.getTime())
-      .slice(0, 10);
+      .filter(p => isBefore(p.date, forecastLimit))
+      .sort((a, b) => a.date.getTime() - b.date.getTime());
 
     return {
       bottleneckData: bottleneckData.length > 0 ? bottleneckData : [{ stage: 'No Data', avgDelay: 0, avgDuration: 0, standard: 0, efficiency: 0 }],
@@ -169,12 +195,120 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
       avgAssigneeDelay,
       goLiveForecast
     };
-  }, [projects, team, matrix]);
+  }, [projects, team, matrix, roleFilter, historyWeeks, forecastWeeks]);
 
   const COLORS = ['#0891b2', '#4338ca', '#6366f1', '#a855f7', '#ec4899', '#f43f5e'];
 
+  const toggleProject = (id: string) => {
+    setSelectedProjectIds(prev => 
+      prev.includes(id) ? prev.filter(p => p.id !== id) : [...prev, id]
+    );
+  };
+
+  const toggleAllProjects = () => {
+    if (selectedProjectIds.length === allProjects.length) {
+      setSelectedProjectIds([]);
+    } else {
+      setSelectedProjectIds(allProjects.map(p => p.id));
+    }
+  };
+
   return (
-    <div className="space-y-8 py-6">
+    <div className="space-y-6 py-4">
+      {/* Filters Bar */}
+      <div className="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-wrap gap-4 items-end z-[40]">
+        
+        <div className="flex flex-col gap-1.5 min-w-[200px] relative">
+          <label className="text-[10px] font-black uppercase text-slate-500 tracking-widest flex items-center gap-1.5 ml-1">
+            <Filter size={10} /> Active Projects ({selectedProjectIds.length})
+          </label>
+          <button 
+            onClick={() => setIsProjectFilterOpen(!isProjectFilterOpen)}
+            className="flex items-center justify-between w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 shadow-sm transition-all hover:border-cyan-500/50"
+          >
+            <span className="truncate">{selectedProjectIds.length === allProjects.length ? 'All Projects Selected' : `${selectedProjectIds.length} Projects Selected`}</span>
+            <ChevronDown size={14} className={cn("transition-transform duration-200", isProjectFilterOpen && "rotate-180")} />
+          </button>
+
+          <AnimatePresence>
+            {isProjectFilterOpen && (
+              <>
+                <div className="fixed inset-0 z-[45]" onClick={() => setIsProjectFilterOpen(false)} />
+                <motion.div 
+                  initial={{ opacity: 0, y: 5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 5 }}
+                  className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl z-[50] py-2 overflow-hidden flex flex-col max-h-[300px]"
+                >
+                  <button 
+                    onClick={toggleAllProjects}
+                    className="w-full text-left px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 mb-1"
+                  >
+                    {selectedProjectIds.length === allProjects.length ? <CheckSquare size={16} className="text-cyan-600" /> : <Square size={16} className="text-slate-400" />}
+                    <span className="text-xs font-black uppercase">Select/Deselect All</span>
+                  </button>
+                  <div className="overflow-y-auto px-1 customize-scrollbar">
+                    {allProjects.map(p => (
+                      <button 
+                        key={p.id}
+                        onClick={() => toggleProject(p.id)}
+                        className="w-full text-left px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg flex items-center gap-3 transition-colors text-xs"
+                      >
+                        {selectedProjectIds.includes(p.id) ? <CheckSquare size={14} className="text-cyan-600" /> : <Square size={14} className="text-slate-400" />}
+                        <span className={cn(
+                          "truncate flex items-center gap-2", 
+                          selectedProjectIds.includes(p.id) ? "font-bold text-slate-900 dark:text-slate-100" : "text-slate-500"
+                        )}>
+                          {p.name}
+                          {p.isChurned && <span className="text-[8px] bg-amber-100 dark:bg-amber-900/30 text-amber-600 px-1 rounded uppercase font-black">Churned</span>}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </motion.div>
+              </>
+            )}
+          </AnimatePresence>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[10px] font-black uppercase text-slate-500 tracking-widest ml-1">Role Filter</label>
+          <div className="flex bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl p-1 shadow-sm">
+            {['Both', 'PM', 'FA'].map((r) => (
+              <button
+                key={r}
+                onClick={() => setRoleFilter(r as any)}
+                className={cn(
+                  "px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+                  roleFilter === r 
+                    ? "bg-cyan-600 text-white shadow-md shadow-cyan-500/20" 
+                    : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                )}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[10px] font-black uppercase text-slate-500 tracking-widest ml-1">Avg History (Weeks)</label>
+          <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2 shadow-sm">
+            <input type="range" min="4" max="52" value={historyWeeks} onChange={e => setHistoryWeeks(Number(e.target.value))} className="w-24 accent-cyan-600" />
+            <span className="text-xs font-mono font-black text-cyan-600 dark:text-cyan-400 w-6">{historyWeeks}w</span>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[10px] font-black uppercase text-slate-500 tracking-widest ml-1">Forecast View (Weeks)</label>
+          <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2 shadow-sm">
+            <input type="range" min="4" max="52" value={forecastWeeks} onChange={e => setForecastWeeks(Number(e.target.value))} className="w-24 accent-cyan-600" />
+            <span className="text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 w-6">{forecastWeeks}w</span>
+          </div>
+        </div>
+
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="flex items-center gap-3 mb-3">

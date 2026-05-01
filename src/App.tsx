@@ -126,11 +126,12 @@ export default function App() {
   const forecasts = useMemo(() => {
     // Only forecast for active team members
     const activeTeam = team.filter(m => m.isActive !== false);
+    const activeProjects = projects.filter(p => !p.isChurned);
     let filteredTeam = activeTeam;
     if (!showRolePM && !showRoleFA) filteredTeam = [];
     else if (!showRolePM) filteredTeam = activeTeam.filter(m => m.roles.includes('FA'));
     else if (!showRoleFA) filteredTeam = activeTeam.filter(m => m.roles.includes('PM'));
-    return generateTeamForecasts(filteredTeam, projects, matrix, maxCapacity, new Date(), forecastWeeks);
+    return generateTeamForecasts(filteredTeam, activeProjects, matrix, maxCapacity, new Date(), forecastWeeks);
   }, [team, projects, matrix, maxCapacity, forecastWeeks, showRolePM, showRoleFA]);
 
   const allForecastProjects = useMemo(() => {
