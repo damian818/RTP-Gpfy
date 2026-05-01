@@ -81,12 +81,28 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   };
 
   const STAGES = useMemo(() => {
-    const fromMatrix = matrix.map(m => m.stageName.trim());
-    const fromProjects = projects.map(p => (p.stage || '').trim());
-    const combined = Array.from(new Set([...fromMatrix, ...fromProjects, 'Initial', 'On Hold', 'Done']))
-      .filter(s => s !== '')
-      .sort();
-    return combined;
+    // Collect stages from matrix in their original order
+    const matrixStages = matrix.map(m => m.stageName.trim());
+    const uniqueMatrixStages = Array.from(new Set(matrixStages));
+    
+    // Supplement with system stages and actual project stages
+    const systemStages = ['Initial', 'On Hold', 'Done'];
+    const projectStages = projects.map(p => (p.stage || '').trim());
+    
+    const allStages = Array.from(new Set([...uniqueMatrixStages, ...systemStages, ...projectStages]))
+      .filter(s => s !== '');
+
+    // Sort: Matrix order first, then others alphabetically
+    return allStages.sort((a, b) => {
+      const idxA = uniqueMatrixStages.indexOf(a);
+      const idxB = uniqueMatrixStages.indexOf(b);
+      
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      
+      return a.localeCompare(b);
+    });
   }, [matrix, projects]);
 
   const SIZES: ClientSize[] = ['Enterprise', 'Mid-Market'];

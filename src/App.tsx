@@ -8,7 +8,8 @@ import { MatrixManager } from './components/MatrixManager';
 import { TeamManager } from './components/TeamManager';
 import { Chatbot } from './components/Chatbot';
 import { differenceInWeeks, isValid, parseISO } from 'date-fns';
-import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap } from 'lucide-react';
+import { Reports } from './components/Reports';
+import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3 } from 'lucide-react';
 import { Project, TeamMember, StageStandard, AssignmentChange } from './types';
 import { api } from './services/api';
 import { motion, AnimatePresence } from 'motion/react';
@@ -82,7 +83,7 @@ function KPICard({ title, value, label, drillDown, icon, colorClass = "text-slat
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'projects' | 'matrix' | 'team' | 'settings'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'projects' | 'reports' | 'matrix' | 'team' | 'settings'>('dashboard');
   // States
   const [projects, setProjects] = useState<Project[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
@@ -268,6 +269,9 @@ export default function App() {
           </button>
           <button title="Project Roster" onClick={() => { setActiveTab('projects'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'projects' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
             <ListTodo size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Project Roster</span>}
+          </button>
+          <button title="Performance Reports" onClick={() => { setActiveTab('reports'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'reports' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <BarChart3 size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Performance Reports</span>}
           </button>
           <button title="Team Members" onClick={() => { setActiveTab('team'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'team' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
             <Users size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Team Members</span>}
@@ -588,6 +592,13 @@ export default function App() {
                   isSaving={isSaving}
                   history={history}
                 />
+              </div>
+            )}
+
+            {activeTab === 'reports' && (
+              <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-1">Performance Intelligence</h2>
+                <Reports projects={projects} team={team} matrix={matrix} />
               </div>
             )}
 
