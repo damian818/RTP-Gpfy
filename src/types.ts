@@ -16,6 +16,9 @@ export interface UserSettings {
   defaultActiveOnly: boolean;
   defaultMyProjectsOnly: boolean;
   theme: 'light' | 'dark' | 'system';
+  forecastWeeks: number;
+  maxCapacity: number;
+  sandboxMode: boolean;
 }
 
 export interface AssignmentChange {

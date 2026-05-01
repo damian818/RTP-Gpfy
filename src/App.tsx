@@ -124,7 +124,10 @@ export default function App() {
   const [userSettings, setUserSettings] = useState<UserSettings>({
     defaultActiveOnly: true,
     defaultMyProjectsOnly: false,
-    theme: 'system'
+    theme: 'system',
+    forecastWeeks: 5,
+    maxCapacity: 35,
+    sandboxMode: false
   });
   
   // Filters
@@ -313,6 +316,9 @@ export default function App() {
           setUserSettings(parsed);
           setIncludeInactive(!parsed.defaultActiveOnly);
           setFilterMyProjects(parsed.defaultMyProjectsOnly);
+          setForecastWeeks(parsed.forecastWeeks || 5);
+          setMaxCapacity(parsed.maxCapacity || 35);
+          setSandboxMode(parsed.sandboxMode || false);
           if (parsed.theme === 'dark') setIsDarkMode(true);
           else if (parsed.theme === 'light') setIsDarkMode(false);
         }
@@ -776,6 +782,7 @@ export default function App() {
                   matrix={matrix} 
                   isSaving={isSaving}
                   history={history}
+                  currentMemberId={currentUserMember?.id}
                 />
               </div>
             )}
@@ -821,6 +828,7 @@ export default function App() {
                             const newValue = e.target.checked;
                             const newSettings = { ...userSettings, defaultActiveOnly: newValue };
                             setUserSettings(newSettings);
+                            setIncludeInactive(!newValue);
                             localStorage.setItem(`settings_${user?.email}`, JSON.stringify(newSettings));
                           }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: userSettings.defaultActiveOnly ? '0%' : '50%' }}/>
                           <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
@@ -838,6 +846,7 @@ export default function App() {
                             const newValue = e.target.checked;
                             const newSettings = { ...userSettings, defaultMyProjectsOnly: newValue };
                             setUserSettings(newSettings);
+                            setFilterMyProjects(newValue);
                             localStorage.setItem(`settings_${user?.email}`, JSON.stringify(newSettings));
                           }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: userSettings.defaultMyProjectsOnly ? '0%' : '50%' }}/>
                           <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
@@ -852,7 +861,13 @@ export default function App() {
                     <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Forecast Length (Weeks)</label>
                     <p className="text-xs text-slate-500 mb-2">Adjust how far into the future the predictive models compile data.</p>
                     <div className="flex items-center gap-4">
-                      <input type="range" min="5" max="52" value={forecastWeeks} onChange={e => setForecastWeeks(Number(e.target.value))} className="w-full max-w-md accent-cyan-600" />
+                      <input type="range" min="5" max="52" value={forecastWeeks} onChange={e => {
+                        const val = Number(e.target.value);
+                        setForecastWeeks(val);
+                        const newSettings = { ...userSettings, forecastWeeks: val };
+                        setUserSettings(newSettings);
+                        localStorage.setItem(`settings_${user?.email}`, JSON.stringify(newSettings));
+                      }} className="w-full max-w-md accent-cyan-600" />
                       <span className="text-sm font-mono text-cyan-600 dark:text-cyan-400 font-bold bg-cyan-50 dark:bg-cyan-900/30 px-2 py-1 rounded">{forecastWeeks} weeks</span>
                     </div>
                   </div>
@@ -860,7 +875,13 @@ export default function App() {
                   <div className="flex flex-col gap-2">
                     <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Max Capacity (Hours/Week)</label>
                     <p className="text-xs text-slate-500 mb-2">The targeted 100% utilization threshold for members.</p>
-                    <input type="number" value={maxCapacity} onChange={e => setMaxCapacity(Number(e.target.value))} className="w-full max-w-[120px] bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 outline-none focus:border-cyan-500 font-mono text-slate-900 dark:text-slate-100" />
+                    <input type="number" value={maxCapacity} onChange={e => {
+                      const val = Number(e.target.value);
+                      setMaxCapacity(val);
+                      const newSettings = { ...userSettings, maxCapacity: val };
+                      setUserSettings(newSettings);
+                      localStorage.setItem(`settings_${user?.email}`, JSON.stringify(newSettings));
+                    }} className="w-full max-w-[120px] bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 outline-none focus:border-cyan-500 font-mono text-slate-900 dark:text-slate-100" />
                   </div>
 
                   <div className="flex flex-col gap-2">
@@ -868,7 +889,13 @@ export default function App() {
                     <p className="text-xs text-slate-500 mb-2">Enable drag-and-drop & drop-down overriding of project stages natively in the dashboard heatmap to simulate resource changes in real time.</p>
                     <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 w-max px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
                       <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
-                        <input type="checkbox" checked={sandboxMode} onChange={() => setSandboxMode(!sandboxMode)} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: sandboxMode ? '0%' : '50%' }}/>
+                        <input type="checkbox" checked={sandboxMode} onChange={() => {
+                          const val = !sandboxMode;
+                          setSandboxMode(val);
+                          const newSettings = { ...userSettings, sandboxMode: val };
+                          setUserSettings(newSettings);
+                          localStorage.setItem(`settings_${user?.email}`, JSON.stringify(newSettings));
+                        }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: sandboxMode ? '0%' : '50%' }}/>
                         <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
                       </div>
                       <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{sandboxMode ? 'Enabled' : 'Disabled'}</span>

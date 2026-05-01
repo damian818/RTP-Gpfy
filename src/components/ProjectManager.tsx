@@ -5,7 +5,7 @@ import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, Chev
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
-export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[] }) {
+export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history, currentMemberId }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[], currentMemberId?: string }) {
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
 
   // Sync with props when coming from API
@@ -63,6 +63,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [showChurned, setShowChurned] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const [showOnHold, setShowOnHold] = useState(false);
+  const [filterMyOnly, setFilterMyOnly] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectPM, setNewProjectPM] = useState('');
@@ -155,7 +156,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         const matchesCompleted = showCompleted ? p.isCompleted === true : p.isCompleted !== true;
         const matchesOnHold = showOnHold ? p.isOnHold === true : p.isOnHold !== true;
         
-        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay && matchesChurn && matchesCompleted && matchesOnHold;
+        let matchesMyOnly = true;
+        if (filterMyOnly && currentMemberId) {
+          matchesMyOnly = p.pmId === currentMemberId || p.faId === currentMemberId;
+        }
+        
+        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay && matchesChurn && matchesCompleted && matchesOnHold && matchesMyOnly;
       })
       .sort((a, b) => {
         let valA: any = a[sortField as keyof Project] || '';
@@ -179,7 +185,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
         return 0;
       });
-  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, showChurned, showCompleted, showOnHold, sortField, sortDirection, teamMembers, matrix]);
+  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, showChurned, showCompleted, showOnHold, filterMyOnly, currentMemberId, sortField, sortDirection, teamMembers, matrix]);
 
   const toggleSort = (field: keyof Project | 'pmName' | 'faName' | 'delay') => {
     if (sortField === field) {
@@ -684,6 +690,20 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             <PauseCircle size={14} />
             {showOnHold ? 'Show Active Only' : 'Show On Hold'}
           </button>
+          {currentMemberId && (
+            <button 
+              onClick={() => setFilterMyOnly(!filterMyOnly)}
+              className={cn(
+                "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
+                filterMyOnly 
+                  ? "bg-cyan-100 dark:bg-cyan-900/30 border-cyan-300 dark:border-cyan-700 text-cyan-700 dark:text-cyan-400" 
+                  : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
+              )}
+            >
+              <Users size={14} />
+              {filterMyOnly ? 'Show All Projects' : 'My Projects'}
+            </button>
+          )}
         </div>
       </div>
 
