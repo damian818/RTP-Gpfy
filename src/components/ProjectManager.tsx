@@ -960,16 +960,26 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                       </select>
                     </td>
                     <td className="p-1 px-2">
-                      <select value={p.clientSize} onChange={e => handleUpdate(p.id, 'clientSize', e.target.value as ClientSize)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-bold text-xs">
+                      <select 
+                        value={p.clientSize} 
+                        onChange={e => handleUpdate(p.id, 'clientSize', e.target.value as ClientSize)} 
+                        disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                        className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-bold text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
                         {SIZES.map(s => <option key={s} value={s}>{s}</option>)}
                       </select>
                     </td>
                     <td className="p-1 px-2">
                       <div className="flex flex-col">
-                        <select value={p.stage} onChange={e => handleUpdate(p.id, 'stage', e.target.value as StageName)} className={cn(
-                          "w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs",
-                          isDelayed && "text-rose-600 dark:text-rose-400 font-bold"
-                        )}>
+                        <select 
+                          value={p.stage} 
+                          onChange={e => handleUpdate(p.id, 'stage', e.target.value as StageName)} 
+                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                          className={cn(
+                            "w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed",
+                            isDelayed && "text-rose-600 dark:text-rose-400 font-bold"
+                          )}
+                        >
                           <option value="">Select Stage</option>
                           {STAGES.map(s => <option key={s} value={s}>{s}</option>)}
                         </select>
@@ -984,7 +994,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                       </div>
                     </td>
                     <td className="p-1 px-2">
-                      <select value={p.integrationType} onChange={e => handleUpdate(p.id, 'integrationType', e.target.value as IntegrationType)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs">
+                      <select 
+                        value={p.integrationType} 
+                        onChange={e => handleUpdate(p.id, 'integrationType', e.target.value as IntegrationType)} 
+                        disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                        className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
                         {TYPES.map(s => <option key={s} value={s}>{s}</option>)}
                       </select>
                     </td>
@@ -1001,7 +1016,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                               handleUpdate(p.id, 'stageStartDate', '');
                             }
                           }} 
-                          className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs" style={{ colorScheme: 'auto' }} 
+                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                          className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed" style={{ colorScheme: 'auto' }} 
                         />
                       </div>
                     </td>
@@ -1017,42 +1033,46 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                     </td>
                     <td className="p-1 px-2 text-center text-slate-400 dark:text-slate-500">
                       <div className="flex items-center justify-center gap-1">
-                        <button 
-                          onClick={() => handleComplete(p.id)} 
-                          title={p.isCompleted ? "Reopen Project" : "Mark as Done"}
-                          className={cn(
-                            "p-1 rounded transition-colors",
-                            p.isCompleted 
-                              ? "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/10" 
-                              : "hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/10"
-                          )}
-                        >
-                          <CheckCircle2 size={14} />
-                        </button>
-                        <button 
-                          onClick={() => handleOnHold(p.id)} 
-                          title={p.isOnHold ? "Resume Project" : "Place On Hold"}
-                          className={cn(
-                            "p-1 rounded transition-colors",
-                            p.isOnHold 
-                              ? "text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/10" 
-                              : "hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/10"
-                          )}
-                        >
-                          <PauseCircle size={14} />
-                        </button>
-                        <button 
-                          onClick={() => handleChurn(p.id)} 
-                          title={p.isChurned ? "Unchurn Project" : "Churn Project (Move to History)"}
-                          className={cn(
-                            "p-1 rounded transition-colors",
-                            p.isChurned 
-                              ? "text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-500/10" 
-                              : "hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-500/10"
-                          )}
-                        >
-                          <ZapOff size={14} />
-                        </button>
+                        {(isManager || p.pmId === currentMemberId || p.faId === currentMemberId) && (
+                          <>
+                            <button 
+                              onClick={() => handleComplete(p.id)} 
+                              title={p.isCompleted ? "Reopen Project" : "Mark as Done"}
+                              className={cn(
+                                "p-1 rounded transition-colors",
+                                p.isCompleted 
+                                  ? "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/10" 
+                                  : "hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/10"
+                              )}
+                            >
+                              <CheckCircle2 size={14} />
+                            </button>
+                            <button 
+                              onClick={() => handleOnHold(p.id)} 
+                              title={p.isOnHold ? "Resume Project" : "Place On Hold"}
+                              className={cn(
+                                "p-1 rounded transition-colors",
+                                p.isOnHold 
+                                  ? "text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/10" 
+                                  : "hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/10"
+                              )}
+                            >
+                              <PauseCircle size={14} />
+                            </button>
+                            <button 
+                              onClick={() => handleChurn(p.id)} 
+                              title={p.isChurned ? "Unchurn Project" : "Churn Project (Move to History)"}
+                              className={cn(
+                                "p-1 rounded transition-colors",
+                                p.isChurned 
+                                  ? "text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-500/10" 
+                                  : "hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-500/10"
+                              )}
+                            >
+                              <ZapOff size={14} />
+                            </button>
+                          </>
+                        )}
                         {isManager || (currentMemberId && (p.pmId === currentMemberId || p.faId === currentMemberId)) ? (
                           <button onClick={() => handleDelete(p.id)} title="Delete Project" className="hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-500/10 transition-colors">
                             <Trash2 size={14} />
