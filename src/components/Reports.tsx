@@ -201,7 +201,7 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
 
   const toggleProject = (id: string) => {
     setSelectedProjectIds(prev => 
-      prev.includes(id) ? prev.filter(p => p.id !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter(pid => pid !== id) : [...prev, id]
     );
   };
 

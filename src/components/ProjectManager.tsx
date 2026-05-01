@@ -87,7 +87,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     const uniqueMatrixStages = Array.from(new Set(matrixStages));
     
     // Supplement with system stages and actual project stages
-    const systemStages = ['Initial', 'On Hold', 'Done'];
+    const systemStages = ['Initial', 'On Hold', 'Done', 'Churned'];
     const projectStages = projects.map(p => (p.stage || '').trim());
     
     const allStages = Array.from(new Set([...uniqueMatrixStages, ...systemStages, ...projectStages]))
@@ -396,7 +396,18 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   };
 
   const handleChurn = (id: string) => {
-    setLocalProjects(prev => prev.map(p => p.id === id ? { ...p, isChurned: !p.isChurned } : p));
+    setLocalProjects(prev => prev.map(p => {
+      if (p.id === id) {
+        const isChurning = !p.isChurned;
+        return { 
+          ...p, 
+          isChurned: isChurning,
+          stage: isChurning ? 'Churned' : p.stage,
+          stageStartDate: isChurning ? new Date().toISOString() : p.stageStartDate
+        };
+      }
+      return p;
+    }));
     if (error) setError(null);
   };
 
@@ -521,7 +532,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             )}
           >
             <ZapOff size={14} />
-            {showChurned ? 'Viewing Churned' : 'Active Only'}
+            {showChurned ? 'Show Active Only' : 'Show Churned Projects'}
           </button>
         </div>
       </div>
