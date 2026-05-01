@@ -44,19 +44,23 @@ export const api = {
         updated_at: new Date().toISOString()
       };
       
-      // Attempt to save history if column exists. 
-      // User reported PGRST204 when 'history' is missing.
-      const { error } = await supabase
+      // We know from the error logs that 'history' column might be missing in your Supabase table.
+      // We'll attempt the save, and if it fails due to the missing column (PGRST204), 
+      // we'll try again WITHOUT the history field to ensure the rest of your app keeps working.
+      
+      let { error } = await supabase
         .from('app_state')
-        .upsert(payload, { onConflict: 'id' });
+        .upsert({ ...payload, history }, { onConflict: 'id' });
 
-      if (error) {
-        if (error.code === 'PGRST204') {
-          console.warn('Supabase Schema mismatch: "history" column is missing. Persistence will continue without it.');
-          return true; // We consider it "saved" enough if other parts worked, but usually upsert fails entirely
-        }
-        throw error;
+      if (error && error.code === 'PGRST204') {
+        console.warn('History column missing in Supabase, saving without history trail.');
+        const { error: retryError } = await supabase
+          .from('app_state')
+          .upsert(payload, { onConflict: 'id' });
+        error = retryError;
       }
+
+      if (error) throw error;
       return true;
     } catch (error) {
       console.error('Save API Error:', error);
