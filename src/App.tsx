@@ -10,7 +10,7 @@ import { Chatbot } from './components/Chatbot';
 import { differenceInWeeks, isValid, parseISO } from 'date-fns';
 import { Reports } from './components/Reports';
 import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut } from 'lucide-react';
-import { Project, TeamMember, StageStandard, AssignmentChange, ProjectForecast } from './types';
+import { Project, TeamMember, StageStandard, AssignmentChange, ProjectForecast, UserSettings } from './types';
 import { api } from './services/api';
 import { motion, AnimatePresence } from 'motion/react';
 import { supabase } from './lib/supabase';
@@ -118,16 +118,35 @@ export default function App() {
   const [sandboxMode, setSandboxMode] = useState(false);
   const [forecastWeeks, setForecastWeeks] = useState(5);
   const [includeInactive, setIncludeInactive] = useState(false);
+  const [filterMyProjects, setFilterMyProjects] = useState(false);
+
+  // User Settings
+  const [userSettings, setUserSettings] = useState<UserSettings>({
+    defaultActiveOnly: true,
+    defaultMyProjectsOnly: false,
+    theme: 'system'
+  });
   
   // Filters
   const [showRolePM, setShowRolePM] = useState(true);
   const [showRoleFA, setShowRoleFA] = useState(true);
 
   // Derived state
+  const currentUserMember = useMemo(() => {
+    if (!user?.email) return null;
+    return team.find(t => t.email?.toLowerCase() === user.email?.toLowerCase());
+  }, [team, user]);
+
   const activeProjects = useMemo(() => {
-    if (includeInactive) return projects;
-    return projects.filter(p => !p.isChurned && !p.isCompleted && !p.isOnHold);
-  }, [projects, includeInactive]);
+    let filtered = projects;
+    if (!includeInactive) {
+      filtered = filtered.filter(p => !p.isChurned && !p.isCompleted && !p.isOnHold);
+    }
+    if (filterMyProjects && currentUserMember) {
+      filtered = filtered.filter(p => p.pmId === currentUserMember.id || p.faId === currentUserMember.id);
+    }
+    return filtered;
+  }, [projects, includeInactive, filterMyProjects, currentUserMember]);
 
   const forecasts = useMemo(() => {
     // Only forecast for active team members
@@ -286,6 +305,18 @@ export default function App() {
         setTeam(data.team);
         setMatrix(filteredMatrix);
         setHistory(data.history || []);
+
+        // Load settings from localStorage
+        const savedSettings = localStorage.getItem(`settings_${user?.email}`);
+        if (savedSettings) {
+          const parsed = JSON.parse(savedSettings) as UserSettings;
+          setUserSettings(parsed);
+          setIncludeInactive(!parsed.defaultActiveOnly);
+          setFilterMyProjects(parsed.defaultMyProjectsOnly);
+          if (parsed.theme === 'dark') setIsDarkMode(true);
+          else if (parsed.theme === 'light') setIsDarkMode(false);
+        }
+
         // Important: set isFirstLoad to false AFTER data is set to avoid immediate auto-save
         setTimeout(() => setIsFirstLoad(false), 500);
       } catch (error) {
@@ -497,6 +528,11 @@ export default function App() {
                 <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
                   <input type="checkbox" checked={!includeInactive} onChange={e => setIncludeInactive(!e.target.checked)} className="accent-cyan-600 w-4 h-4" /> Active Only
                 </label>
+                {currentUserMember && (
+                  <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300 border-l border-slate-200 dark:border-slate-700 pl-3">
+                    <input type="checkbox" checked={filterMyProjects} onChange={e => setFilterMyProjects(e.target.checked)} className="accent-cyan-600 w-4 h-4" /> My Projects
+                  </label>
+                )}
               </div>
             </div>
             
@@ -767,9 +803,51 @@ export default function App() {
 
             {activeTab === 'settings' && (
               <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm max-w-2xl">
-                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-6">Global Settings</h2>
+                <div className="flex justify-between items-center mb-6">
+                  <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest">User Settings</h2>
+                  <div className="flex items-center gap-2 text-xs font-bold text-cyan-600 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-900/30 px-3 py-1 rounded-full border border-cyan-100 dark:border-cyan-800/50">
+                    <ShieldAlert size={12}/> Connected as {currentUserMember ? currentUserMember.name : 'Unlinked Resource'}
+                  </div>
+                </div>
                 
                 <div className="space-y-8">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="flex flex-col gap-2">
+                       <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Default View: Active Projects</label>
+                       <p className="text-xs text-slate-500 mb-2">When enabled, churned, completed, and on-hold projects are hidden by default.</p>
+                       <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 w-max px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
+                        <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
+                          <input type="checkbox" checked={userSettings.defaultActiveOnly} onChange={e => {
+                            const newValue = e.target.checked;
+                            const newSettings = { ...userSettings, defaultActiveOnly: newValue };
+                            setUserSettings(newSettings);
+                            localStorage.setItem(`settings_${user?.email}`, JSON.stringify(newSettings));
+                          }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: userSettings.defaultActiveOnly ? '0%' : '50%' }}/>
+                          <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
+                        </div>
+                        <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{userSettings.defaultActiveOnly ? 'Strict' : 'Show All'}</span>
+                      </label>
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                       <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Default View: My Projects Only</label>
+                       <p className="text-xs text-slate-500 mb-2">Filter the dashboard to only show your assigned projects upon login.</p>
+                       <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 w-max px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
+                        <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
+                          <input type="checkbox" checked={userSettings.defaultMyProjectsOnly} onChange={e => {
+                            const newValue = e.target.checked;
+                            const newSettings = { ...userSettings, defaultMyProjectsOnly: newValue };
+                            setUserSettings(newSettings);
+                            localStorage.setItem(`settings_${user?.email}`, JSON.stringify(newSettings));
+                          }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: userSettings.defaultMyProjectsOnly ? '0%' : '50%' }}/>
+                          <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
+                        </div>
+                        <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{userSettings.defaultMyProjectsOnly ? 'Personalized' : 'Global View'}</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest pt-4 border-t border-slate-100 dark:border-slate-800">Global System Config</h3>
                   <div className="flex flex-col gap-2">
                     <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Forecast Length (Weeks)</label>
                     <p className="text-xs text-slate-500 mb-2">Adjust how far into the future the predictive models compile data.</p>

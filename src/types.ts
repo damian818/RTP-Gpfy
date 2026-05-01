@@ -7,8 +7,15 @@ export type Role = 'PM' | 'FA';
 export interface TeamMember {
   id: string;
   name: string;
+  email?: string;
   roles: Role[];
   isActive: boolean;
+}
+
+export interface UserSettings {
+  defaultActiveOnly: boolean;
+  defaultMyProjectsOnly: boolean;
+  theme: 'light' | 'dark' | 'system';
 }
 
 export interface AssignmentChange {

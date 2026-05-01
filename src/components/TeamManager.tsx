@@ -21,6 +21,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newMemberName, setNewMemberName] = useState('');
+  const [newMemberEmail, setNewMemberEmail] = useState('');
   const [newMemberRoles, setNewMemberRoles] = useState<Role[]>(['PM']);
 
   const filteredAndSortedTeam = useMemo(() => {
@@ -82,19 +83,21 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
     const newMember: TeamMember = {
       id: `u${Math.random().toString(36).substr(2, 9)}`,
       name: newMemberName.trim(),
+      email: newMemberEmail.trim(),
       roles: newMemberRoles,
       isActive: true
     };
     setLocalTeam([newMember, ...localTeam]);
     setNewMemberName('');
+    setNewMemberEmail('');
     setNewMemberRoles(['PM']);
     setIsAddModalOpen(false);
     if (error) setError(null);
   };
 
   const downloadTemplate = () => {
-    const headers = ['Name', 'Role (PM or FA)'];
-    const row = ['"John Doe"', '"PM"'];
+    const headers = ['Name', 'Email', 'Role (PM or FA)'];
+    const row = ['"John Doe"', '"john@example.com"', '"PM"'];
     const csvContent = [headers.join(','), row.join(',')].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
@@ -160,6 +163,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           const member: TeamMember = {
             id: `u${Math.random().toString(36).substr(2, 9)}`,
             name: 'New Member',
+            email: '',
             roles: [],
             isActive: true
           };
@@ -168,6 +172,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
             const val = vals[idx];
             if (!val) return;
             if (h === 'name') member.name = val;
+            if (h === 'email') member.email = val;
             if (h === 'role') {
               if (val.toUpperCase().includes('PM')) member.roles.push('PM');
               if (val.toUpperCase().includes('FA')) member.roles.push('FA');
@@ -307,6 +312,17 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                       value={newMemberName}
                       onChange={e => setNewMemberName(e.target.value)}
                       placeholder="e.g. John Doe"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white mb-4"
+                    />
+                  </div>
+                  
+                  <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Email Address</label>
+                    <input 
+                      type="email" 
+                      value={newMemberEmail}
+                      onChange={e => setNewMemberEmail(e.target.value)}
+                      placeholder="e.g. john@gappify.com"
                       onKeyDown={e => e.key === 'Enter' && handleAddMember()}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white"
                     />
@@ -369,6 +385,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                   Name {sortDirection === 'asc' ? '↑' : '↓'}
                 </div>
               </th>
+              <th className="p-3">Email</th>
               <th className="p-3">Role</th>
               <th className="p-3">Status</th>
               <th className="p-3 text-center w-12"></th>
@@ -386,6 +403,9 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
               <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 bg-white dark:bg-slate-900/10">
                 <td className="p-2">
                   <input type="text" value={t.name} onChange={e => handleUpdate(t.id, 'name', e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200" />
+                </td>
+                <td className="p-2">
+                  <input type="email" value={t.email || ''} onChange={e => handleUpdate(t.id, 'email', e.target.value)} placeholder="Email..." className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200" />
                 </td>
                 <td className="p-2">
                   <div className="flex gap-4">
