@@ -15,13 +15,13 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
       if (history.length === 0 && p.stage) {
         history = [{
           stage: p.stage,
-          startedAt: p.stageStartDate,
+          startedAt: p.stageStartDate || new Date().toISOString(),
         }];
       } else if (history.length > 0 && p.stage && history[history.length - 1].stage !== p.stage) {
         // If history exists but doesn't include current stage, add it
         history = [...history, {
           stage: p.stage,
-          startedAt: p.stageStartDate
+          startedAt: p.stageStartDate || new Date().toISOString()
         }];
       }
 
