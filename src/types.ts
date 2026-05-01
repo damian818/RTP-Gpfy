@@ -35,6 +35,7 @@ export interface Project {
   isOnHold?: boolean;
   preChurnStage?: StageName;
   preHoldStage?: StageName;
+  preCompleteStage?: StageName;
   history?: {
     stage: StageName;
     startedAt: string;

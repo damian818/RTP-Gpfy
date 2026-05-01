@@ -134,6 +134,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         if (showChurned && !matchesStage) {
           matchesStage = preChurnStage === targetStage;
         }
+        if (showOnHold && !matchesStage) {
+          matchesStage = (p.preHoldStage || '').trim() === targetStage;
+        }
+        if (showCompleted && !matchesStage) {
+          matchesStage = (p.preCompleteStage || '').trim() === targetStage;
+        }
 
         const matchesSize = filterSize === 'All Sizes' || p.clientSize === filterSize;
         const matchesPM = filterPM === 'All PMs' || p.pmId === filterPM;
@@ -171,7 +177,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
         return 0;
       });
-  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, showChurned, sortField, sortDirection, teamMembers, matrix]);
+  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, showChurned, showCompleted, showOnHold, sortField, sortDirection, teamMembers, matrix]);
 
   const toggleSort = (field: keyof Project | 'pmName' | 'faName' | 'delay') => {
     if (sortField === field) {
@@ -447,12 +453,28 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     setLocalProjects(prev => prev.map(p => {
       if (p.id === id) {
         const isCompleting = !p.isCompleted;
+        
+        let targetStage: StageName = p.stage;
+        let preCompleteStage = p.preCompleteStage;
+
+        if (isCompleting) {
+          preCompleteStage = p.stage;
+          targetStage = 'Done' as any;
+        } else {
+          if (p.preCompleteStage && p.preCompleteStage !== 'Done') {
+            targetStage = p.preCompleteStage;
+          } else {
+            targetStage = 'Initial' as any;
+          }
+        }
+
         return { 
           ...p, 
           isCompleted: isCompleting,
           isChurned: false, // Can't be completed and churned
           isOnHold: false, // Can't be completed and on hold
-          stage: isCompleting ? 'Done' as any : 'Initial' as any,
+          preCompleteStage,
+          stage: targetStage,
           stageStartDate: new Date().toISOString()
         };
       }
