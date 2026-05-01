@@ -143,8 +143,10 @@ export default function App() {
   }, [team, user]);
 
   const isManager = useMemo(() => {
+    // Bootstrap: The primary user email is granted Manager status to prevent lockouts
+    if (user?.email?.toLowerCase() === 'damian@gappify.com') return true;
     return currentUserMember?.adminRole === 'System Manager';
-  }, [currentUserMember]);
+  }, [currentUserMember, user?.email]);
 
   const activeProjects = useMemo(() => {
     let filtered = projects;
