@@ -10,12 +10,14 @@ import { Chatbot } from './components/Chatbot';
 import { differenceInWeeks, isValid, parseISO } from 'date-fns';
 import { Reports } from './components/Reports';
 import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut } from 'lucide-react';
-import { Project, TeamMember, StageStandard, AssignmentChange } from './types';
+import { Project, TeamMember, StageStandard, AssignmentChange, ProjectForecast } from './types';
 import { api } from './services/api';
 import { motion, AnimatePresence } from 'motion/react';
 import { supabase } from './lib/supabase';
 import { Login } from './components/Login';
 import { User } from '@supabase/supabase-js';
+
+import { DrillDownList } from './components/DrillDownList';
 
 const REQUIRED_DOMAIN = 'gappify.com';
 
@@ -129,6 +131,20 @@ export default function App() {
     else if (!showRoleFA) filteredTeam = activeTeam.filter(m => m.roles.includes('PM'));
     return generateTeamForecasts(filteredTeam, projects, matrix, maxCapacity, new Date(), forecastWeeks);
   }, [team, projects, matrix, maxCapacity, forecastWeeks, showRolePM, showRoleFA]);
+
+  const allForecastProjects = useMemo(() => {
+    const seen = new Set<string>();
+    const list: ProjectForecast[] = [];
+    forecasts.forEach(member => {
+      member.projects.forEach(p => {
+        if (!seen.has(p.id)) {
+          seen.add(p.id);
+          list.push(p);
+        }
+      });
+    });
+    return list;
+  }, [forecasts]);
 
   const handleExport = () => {
     const flatData: any[] = [];
@@ -477,16 +493,11 @@ export default function App() {
                     value={projects.length} 
                     label="Projects" 
                     drillDown={
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Enterprise</span>
-                          <span className="text-white font-mono">{projects.filter(p => p.clientSize === 'Enterprise').length}</span>
-                        </div>
-                        <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Mid-Market</span>
-                          <span className="text-white font-mono">{projects.filter(p => p.clientSize === 'Mid-Market').length}</span>
-                        </div>
-                      </div>
+                      <DrillDownList 
+                        projects={allForecastProjects} 
+                        title="Active Inventory"
+                        maxHeight="max-h-60"
+                      />
                     }
                   />
                   <KPICard 
@@ -495,15 +506,22 @@ export default function App() {
                     value={forecasts.reduce((sum, f) => sum + f.currentTotalHours, 0) + 'h'} 
                     label="Total / Wk" 
                     drillDown={
-                      <div className="space-y-2">
-                        <div className="flex justify-between items-center text-xs">
-                          <span className="text-cyan-400 font-bold">PM Role</span>
-                          <span className="text-white font-mono bg-cyan-900/40 px-1.5 rounded">{forecasts.reduce((sum, f) => sum + f.currentPMHours, 0)}h</span>
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="bg-white/5 p-2 rounded-lg border border-white/5">
+                            <div className="text-[8px] font-black text-cyan-400 uppercase tracking-widest mb-1">PM Load</div>
+                            <div className="text-lg font-mono font-bold text-white">{forecasts.reduce((sum, f) => sum + f.currentPMHours, 0)}h</div>
+                          </div>
+                          <div className="bg-white/5 p-2 rounded-lg border border-white/5">
+                            <div className="text-[8px] font-black text-indigo-400 uppercase tracking-widest mb-1">FA Load</div>
+                            <div className="text-lg font-mono font-bold text-white">{forecasts.reduce((sum, f) => sum + f.currentFAHours, 0)}h</div>
+                          </div>
                         </div>
-                        <div className="flex justify-between items-center text-xs">
-                          <span className="text-indigo-400 font-bold">FA Role</span>
-                          <span className="text-white font-mono bg-indigo-900/40 px-1.5 rounded">{forecasts.reduce((sum, f) => sum + f.currentFAHours, 0)}h</span>
-                        </div>
+                        <DrillDownList 
+                          projects={allForecastProjects.slice(0, 8)} 
+                          title="High Impact Projects"
+                          maxHeight="max-h-40"
+                        />
                       </div>
                     }
                   />
@@ -529,33 +547,17 @@ export default function App() {
                       return (avgWeeks > 0 ? weeksIn - avgWeeks : 0) > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
                     }) ? "text-rose-600 dark:text-rose-400" : "text-emerald-500"}
                     drillDown={
-                      <div className="space-y-1 max-h-48 overflow-y-auto pr-1 customize-scrollbar pointer-events-auto">
-                        {(() => {
-                          const delayed = projects.filter(p => {
-                            const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
-                            const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
-                            const avgWeeks = stageStd?.avgDurationWeeks || 0;
-                            const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
-                            return (avgWeeks > 0 ? weeksIn - avgWeeks : 0) > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
-                          });
-                          return delayed.length > 0 ? delayed.map(p => {
-                            const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
-                            const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
-                            const avgWeeks = stageStd?.avgDurationWeeks || 0;
-                            const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
-                            const delay = avgWeeks > 0 ? weeksIn - avgWeeks : 0;
-                            return (
-                              <div key={p.id} className="flex justify-between items-center text-[10px] bg-rose-500/10 hover:bg-rose-500/20 p-2 rounded transition-colors group/item shrink-0">
-                                <div className="flex flex-col min-w-0 flex-1 mr-2">
-                                  <span className="text-rose-200 font-bold truncate group-hover/item:text-white transition-colors">{p.name}</span>
-                                  <span className="text-[9px] text-rose-400/60">{p.stage}</span>
-                                </div>
-                                <span className="text-rose-400 font-mono font-bold shrink-0">+{delay}w</span>
-                              </div>
-                            );
-                          }) : <div className="text-[10px] text-emerald-400 italic py-2">No delayed projects.</div>;
-                        })()}
-                      </div>
+                      <DrillDownList 
+                        projects={allForecastProjects.filter(p => {
+                          const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
+                          const avgWeeks = stageStd?.avgDurationWeeks || 0;
+                          const delayVal = avgWeeks > 0 ? p.weeksInStage - avgWeeks : 0;
+                          return delayVal > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
+                        })}
+                        title="Projects with Delays"
+                        emptyMessage="No delayed projects currently."
+                        maxHeight="max-h-60"
+                      />
                     }
                   />
                   <KPICard 

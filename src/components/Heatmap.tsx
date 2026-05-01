@@ -3,6 +3,9 @@ import { Project, TeamMemberForecast, TeamMember } from '../types';
 import { ChevronDown, ChevronRight, ChevronLeft, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { cn } from '../lib/utils';
 
+import { DrillDownList } from './DrillDownList';
+import { motion, AnimatePresence } from 'motion/react';
+
 interface HeatmapProps {
   forecasts: TeamMemberForecast[];
   maxCapacity: number;
@@ -90,8 +93,8 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers }
                     </td>
                     <td className="p-3">{member.activeProjectsCount}</td>
                     <td className="p-3"><span className="text-cyan-600 dark:text-cyan-400 font-mono">{member.enterpriseCount}</span> / <span className="text-slate-500 font-mono">{member.midMarketCount}</span></td>
-                    <td className="p-3">
-                      <div className="flex flex-col">
+                    <td className="p-3 relative group/cell">
+                      <div className="flex flex-col cursor-help">
                          <span className="font-mono text-base text-slate-800 dark:text-slate-200">{weekHours}h</span>
                          {weekIndex === 0 && member.roles.length > 1 && (
                            <div className="flex gap-2 text-[9px] font-bold font-mono text-slate-500">
@@ -99,6 +102,17 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers }
                              <span className="text-indigo-600">{member.currentFAHours}f</span>
                            </div>
                          )}
+                      </div>
+
+                      {/* Hover Drill-down Popover */}
+                      <div className="absolute left-full top-0 ml-4 z-[200] opacity-0 invisible group-hover/cell:opacity-100 group-hover/cell:visible transition-all duration-200 translate-x-2 group-hover/cell:translate-x-0">
+                         <div className="w-64 bg-slate-900 border border-white/10 rounded-2xl shadow-2xl p-4 before:content-[''] before:absolute before:top-6 before:-left-2 before:w-4 before:h-4 before:bg-slate-900 before:rotate-45 before:border-l before:border-b before:border-white/10">
+                            <DrillDownList 
+                              projects={member.projects} 
+                              title={`${member.name}'s Roster`}
+                              maxHeight="max-h-52"
+                            />
+                         </div>
                       </div>
                     </td>
                     <td className="p-3">

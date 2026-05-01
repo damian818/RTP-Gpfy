@@ -26,9 +26,35 @@ export function ForecastChart({ forecasts, maxCapacity }: { forecasts: TeamMembe
           <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 13, fontWeight: 500}} dy={15} />
           <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 13, fontWeight: 500}} dx={-15} />
           <Tooltip 
-            contentStyle={{ borderRadius: '12px', border: 'none', backgroundColor: 'var(--color-slate-900)', color: '#f8fafc', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-            itemStyle={{ fontWeight: 600, fontSize: '14px' }}
-            labelStyle={{ color: '#94a3b8', fontSize: '14px', marginBottom: '8px', fontWeight: 500 }}
+            content={({ active, label, payload }) => {
+              if (active && payload && payload.length) {
+                return (
+                  <div className="bg-slate-900 border border-white/10 rounded-2xl shadow-2xl p-4 min-w-[200px]">
+                    <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 border-b border-white/5 pb-2">
+                       Forecast: {label}
+                    </div>
+                    <div className="space-y-2">
+                      {[...(payload || [])].sort((a, b) => ((b.value as number) || 0) - ((a.value as number) || 0)).map((item, index) => (
+                        <div key={index} className="flex justify-between items-center gap-4">
+                          <div className="flex items-center gap-2">
+                            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }}></div>
+                            <span className="text-xs font-bold text-slate-200">{item.name}</span>
+                          </div>
+                          <span className="text-xs font-mono font-bold text-white leading-none">{item.value}h</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-3 pt-2 border-t border-white/5 flex justify-between items-center">
+                      <span className="text-[9px] font-bold text-slate-500 uppercase">Total Load</span>
+                      <span className="text-sm font-mono font-black text-cyan-400">
+                        {payload.reduce((acc, curr) => acc + (curr.value as number), 0)}h
+                      </span>
+                    </div>
+                  </div>
+                );
+              }
+              return null;
+            }}
           />
           <Legend iconType="circle" wrapperStyle={{ paddingTop: '20px', fontSize: '14px', color: '#64748b', fontWeight: 500 }} />
           
