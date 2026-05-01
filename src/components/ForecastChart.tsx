@@ -1,7 +1,17 @@
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceLine } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceLine, ReferenceArea } from 'recharts';
 import { TeamMemberForecast } from '../types';
 
-export function ForecastChart({ forecasts, maxCapacity }: { forecasts: TeamMemberForecast[], maxCapacity: number }) {
+export function ForecastChart({ 
+  forecasts, 
+  maxCapacity, 
+  onWeekClick,
+  selectedWeekIndex 
+}: { 
+  forecasts: TeamMemberForecast[], 
+  maxCapacity: number,
+  onWeekClick?: (index: number) => void,
+  selectedWeekIndex?: number
+}) {
   // Transform data for Recharts
   // We need an array where each object is a week, and has a key for each member's hours.
   
@@ -18,14 +28,30 @@ export function ForecastChart({ forecasts, maxCapacity }: { forecasts: TeamMembe
     const colors = ['#06b6d4', '#10b981', '#f59e0b', '#f43f5e', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
 
   return (
-    <div className="h-96 w-full bg-white dark:bg-slate-900/50 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col transition-colors duration-200 mt-6">
-      <h3 className="text-base font-bold text-slate-800 dark:text-slate-300 uppercase tracking-widest mb-6">{chartData.length}-Week Capacity Projection (Trend)</h3>
+    <div className="h-96 w-full bg-white dark:bg-slate-900/50 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col transition-colors duration-200 mt-6 relative">
+      <div className="flex justify-between items-center mb-6">
+        <h3 className="text-base font-bold text-slate-800 dark:text-slate-300 uppercase tracking-widest">{chartData.length}-Week Capacity Projection</h3>
+        {selectedWeekIndex !== undefined && (
+          <div className="text-[10px] bg-cyan-500/10 text-cyan-500 px-2 py-1 rounded font-black tracking-widest uppercase animate-pulse">
+            Selected: Week {selectedWeekIndex} ({chartData[selectedWeekIndex]?.name})
+          </div>
+        )}
+      </div>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={chartData} margin={{ top: 5, right: 30, left: 0, bottom: 5 }}>
+        <LineChart 
+          data={chartData} 
+          margin={{ top: 5, right: 30, left: 0, bottom: 20 }}
+          onClick={(data) => {
+            if (data && data.activeTooltipIndex !== undefined && onWeekClick) {
+              onWeekClick(data.activeTooltipIndex);
+            }
+          }}
+        >
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#cbd5e1" className="dark:stroke-slate-800" />
           <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 13, fontWeight: 500}} dy={15} />
           <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 13, fontWeight: 500}} dx={-15} />
           <Tooltip 
+            cursor={{ stroke: '#06b6d4', strokeWidth: 2, strokeDasharray: '5 5' }}
             content={({ active, label, payload }) => {
               if (active && payload && payload.length) {
                 return (
@@ -60,6 +86,15 @@ export function ForecastChart({ forecasts, maxCapacity }: { forecasts: TeamMembe
           
           <ReferenceLine y={maxCapacity} stroke="#f43f5e" strokeDasharray="5 5" label={{ position: 'top', value: 'CAPACITY LIMIT', fill: '#f43f5e', fontSize: 12, fontWeight: 800 }} />
           
+          {selectedWeekIndex !== undefined && chartData[selectedWeekIndex] && (
+            <ReferenceArea 
+              x1={chartData[selectedWeekIndex].name} 
+              x2={chartData[selectedWeekIndex + 1]?.name || chartData[selectedWeekIndex].name} 
+              fill="#06b6d4" 
+              fillOpacity={0.05} 
+            />
+          )}
+
           {forecasts.map((member, i) => (
             <Line 
               key={member.id} 

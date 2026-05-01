@@ -144,12 +144,12 @@ export function MatrixManager({ matrix, onUpdateMatrix, isSaving }: { matrix: St
             </tr>
             <tr className="text-[10px]">
               <th className="p-1.5 border-b border-slate-200 dark:border-slate-700"></th>
-              <th className="p-1.5 border-l border-slate-200 dark:border-slate-700 border-b">PM</th>
-              <th className="p-1.5 border-l border-slate-200 dark:border-slate-700 border-b">FA</th>
-              <th className="p-1.5 border-b border-slate-200 dark:border-slate-700">Dur</th>
-              <th className="p-1.5 border-l border-slate-200 dark:border-slate-700 border-b">PM</th>
-              <th className="p-1.5 border-l border-slate-200 dark:border-slate-700 border-b">FA</th>
-              <th className="p-1.5 border-b border-slate-200 dark:border-slate-700">Dur</th>
+              <th className="p-1.5 border-l border-slate-200 dark:border-slate-700 border-b">PM (h/wk)</th>
+              <th className="p-1.5 border-l border-slate-200 dark:border-slate-700 border-b">FA (h/wk)</th>
+              <th className="p-1.5 border-b border-slate-200 dark:border-slate-700 text-center">Dur (weeks)</th>
+              <th className="p-1.5 border-l border-slate-200 dark:border-slate-700 border-b">PM (h/wk)</th>
+              <th className="p-1.5 border-l border-slate-200 dark:border-slate-700 border-b">FA (h/wk)</th>
+              <th className="p-1.5 border-b border-slate-200 dark:border-slate-700 text-center">Dur (weeks)</th>
               <th className="p-1.5 border-b border-slate-200 dark:border-slate-700"></th>
             </tr>
           </thead>

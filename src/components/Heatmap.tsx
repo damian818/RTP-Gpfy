@@ -8,11 +8,12 @@ interface HeatmapProps {
   maxCapacity: number;
   onUpdateProject?: (project: Project) => void;
   teamMembers: TeamMember[];
+  selectedWeekIndex: number;
+  onWeekChange: (index: number) => void;
 }
 
-export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers }: HeatmapProps) {
+export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, selectedWeekIndex, onWeekChange }: HeatmapProps) {
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
-  const [weekIndex, setWeekIndex] = useState(0);
 
   const toggleRow = (id: string) => {
     const newExpanded = new Set(expandedRows);
@@ -26,8 +27,8 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers }
 
   const forecastWeeksCount = forecasts[0]?.aggregatedForecast.length ?? 0;
 
-  const handlePrev = () => setWeekIndex(Math.max(0, weekIndex - 1));
-  const handleNext = () => setWeekIndex(Math.min(forecastWeeksCount, weekIndex + 1));
+  const handlePrev = () => onWeekChange(Math.max(0, selectedWeekIndex - 1));
+  const handleNext = () => onWeekChange(Math.min(forecastWeeksCount, selectedWeekIndex + 1));
 
   return (
     <div className="w-full bg-white dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm text-sm overflow-hidden transition-colors duration-200">
@@ -42,15 +43,15 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers }
               <th className="p-3 w-52">Team Member</th>
               <th className="p-3 w-28">Projects</th>
               <th className="p-3 w-28">ENT / MM</th>
-              <th className="p-3 whitespace-nowrap">
-                <div className="flex items-center gap-2">
-                  <button onClick={handlePrev} disabled={weekIndex === 0} className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-transparent" title="Previous Week">
+              <th className="p-3 whitespace-nowrap bg-cyan-500/5">
+                <div className="flex items-center gap-2 justify-center">
+                  <button onClick={handlePrev} disabled={selectedWeekIndex === 0} className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-transparent" title="Previous Week">
                     <ChevronLeft size={14} />
                   </button>
-                  <span className="w-20 text-center">
-                    {weekIndex === 0 ? 'Current' : `Wk ${weekIndex}`}
+                  <span className="w-24 text-center font-black text-cyan-600 dark:text-cyan-400">
+                    {selectedWeekIndex === 0 ? 'Current Week' : `Week ${selectedWeekIndex}`}
                   </span>
-                  <button onClick={handleNext} disabled={weekIndex === forecastWeeksCount} className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-transparent" title="Next Week">
+                  <button onClick={handleNext} disabled={selectedWeekIndex === forecastWeeksCount} className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-transparent" title="Next Week">
                     <ChevronRight size={14} />
                   </button>
                 </div>
@@ -60,7 +61,7 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers }
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50 text-slate-700 dark:text-slate-200">
             {forecasts.map(member => {
-              const weekHours = weekIndex === 0 ? member.currentTotalHours : (member.aggregatedForecast[weekIndex - 1]?.hours ?? 0);
+              const weekHours = selectedWeekIndex === 0 ? member.currentTotalHours : (member.aggregatedForecast[selectedWeekIndex - 1]?.hours ?? 0);
               const isOver = weekHours > maxCapacity;
               return (
                 <React.Fragment key={member.id}>
@@ -90,20 +91,23 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers }
                     </td>
                     <td className="p-3">{member.activeProjectsCount}</td>
                     <td className="p-3"><span className="text-cyan-600 dark:text-cyan-400 font-mono">{member.enterpriseCount}</span> / <span className="text-slate-500 font-mono">{member.midMarketCount}</span></td>
-                    <td className="p-3 whitespace-nowrap">
-                      <div className="flex flex-col">
-                         <span className="font-mono text-base text-slate-800 dark:text-slate-200">{weekHours}h</span>
-                         {weekIndex === 0 && member.roles.length > 1 && (
+                    <td className="p-3 whitespace-nowrap bg-cyan-500/[0.02]">
+                      <div className="flex flex-col items-center">
+                         <span className={cn("font-mono text-base", isOver ? "text-rose-600 dark:text-rose-400 font-black" : "text-slate-800 dark:text-slate-200")}>{weekHours}h</span>
+                         {selectedWeekIndex === 0 && member.roles.length > 1 && (
                            <div className="flex gap-2 text-[9px] font-bold font-mono text-slate-500">
                              <span className="text-cyan-600">{member.currentPMHours}p</span>
                              <span className="text-indigo-600">{member.currentFAHours}f</span>
                            </div>
                          )}
+                         {selectedWeekIndex > 0 && (
+                           <span className="text-[9px] text-slate-400 font-medium">Forecasted</span>
+                         )}
                       </div>
                     </td>
                     <td className="p-3">
                       {isOver ? (
-                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300">
+                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 animate-pulse">
                            OVER LOAD
                          </span>
                       ) : (
@@ -136,7 +140,7 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers }
                               {member.projects.length === 0 ? (
                                  <tr><td colSpan={8} className="p-3 text-center text-slate-400 dark:text-slate-500 italic">No active projects assigned.</td></tr>
                               ) : member.projects.map(proj => {
-                                const projWeekHours = weekIndex === 0 ? proj.currentHours : (proj.forecast[weekIndex - 1]?.hours ?? 0);
+                                const projWeekHours = selectedWeekIndex === 0 ? proj.currentHours : (proj.forecast[selectedWeekIndex - 1]?.hours ?? 0);
                                 return (
                                 <tr key={proj.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                                   <td className="p-2 text-center">

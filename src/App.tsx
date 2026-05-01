@@ -111,6 +111,7 @@ export default function App() {
   // Dashboard Section states
   const [isHeatmapExpanded, setIsHeatmapExpanded] = useState(true);
   const [isChartExpanded, setIsChartExpanded] = useState(true);
+  const [selectedWeekIndex, setSelectedWeekIndex] = useState(0);
   
   // Settings
   const [maxCapacity, setMaxCapacity] = useState(35);
@@ -145,6 +146,40 @@ export default function App() {
     });
     return list;
   }, [forecasts]);
+
+  const selectedWeekMetrics = useMemo(() => {
+    let total = 0;
+    let pmTotal = 0;
+    let faTotal = 0;
+
+    forecasts.forEach(member => {
+      if (selectedWeekIndex === 0) {
+        total += member.currentTotalHours;
+        pmTotal += member.currentPMHours;
+        faTotal += member.currentFAHours;
+      } else {
+        const week = member.aggregatedForecast[selectedWeekIndex - 1];
+        if (week) {
+          total += week.hours;
+          // Note: TeamMemberForecast currently doesn't break down PM/FA hours in aggregatedForecast beyond Week 0.
+          // For simplicity in this demo, we'll assume the same ratio or just show total.
+          // But I can actually calculate it from projects if I wanted to be precise.
+          member.projects.forEach(p => {
+            const fw = p.forecast[selectedWeekIndex - 1];
+            if (fw) {
+              // We'd need to know if the member is PM or FA for this project
+              const isPM = p.pmId === member.id;
+              const isFA = p.faId === member.id;
+              if (isPM) pmTotal += fw.hours;
+              if (isFA) faTotal += fw.hours;
+            }
+          });
+        }
+      }
+    });
+
+    return { total, pmTotal, faTotal };
+  }, [forecasts, selectedWeekIndex]);
 
   const handleExport = () => {
     const flatData: any[] = [];
@@ -501,20 +536,20 @@ export default function App() {
                     }
                   />
                   <KPICard 
-                    title="Workload Split" 
+                    title={selectedWeekIndex === 0 ? "Current Workload" : `Week ${selectedWeekIndex} Workload`}
                     icon={<Zap size={16} className="text-indigo-500" />}
-                    value={forecasts.reduce((sum, f) => sum + f.currentTotalHours, 0) + 'h'} 
-                    label="Total / Wk" 
+                    value={selectedWeekMetrics.total + 'h'} 
+                    label={selectedWeekIndex === 0 ? "Total / Wk" : "Forecasted / Wk"} 
                     drillDown={
                       <div className="space-y-4">
                         <div className="grid grid-cols-2 gap-2">
                           <div className="bg-white/5 p-2 rounded-lg border border-white/5">
                             <div className="text-[8px] font-black text-cyan-400 uppercase tracking-widest mb-1">PM Load</div>
-                            <div className="text-lg font-mono font-bold text-white">{forecasts.reduce((sum, f) => sum + f.currentPMHours, 0)}h</div>
+                            <div className="text-lg font-mono font-bold text-white">{selectedWeekMetrics.pmTotal}h</div>
                           </div>
                           <div className="bg-white/5 p-2 rounded-lg border border-white/5">
                             <div className="text-[8px] font-black text-indigo-400 uppercase tracking-widest mb-1">FA Load</div>
-                            <div className="text-lg font-mono font-bold text-white">{forecasts.reduce((sum, f) => sum + f.currentFAHours, 0)}h</div>
+                            <div className="text-lg font-mono font-bold text-white">{selectedWeekMetrics.faTotal}h</div>
                           </div>
                         </div>
                         <DrillDownList 
@@ -584,14 +619,14 @@ export default function App() {
                   <KPICard 
                     title="Avg Utilization" 
                     icon={<Cpu size={16} className="text-emerald-500" />}
-                    value={Math.round((forecasts.reduce((acc, f) => acc + f.currentTotalHours, 0) / (team.length * maxCapacity)) * 100) + '%'} 
-                    label="Global" 
+                    value={Math.round((selectedWeekMetrics.total / (team.length * maxCapacity)) * 100) + '%'} 
+                    label={selectedWeekIndex === 0 ? "Global" : `Week ${selectedWeekIndex} Global`} 
                     colorClass="text-emerald-600 dark:text-emerald-400"
                     drillDown={
                       <div className="space-y-1">
                         <div className="flex justify-between text-xs">
                           <span className="text-slate-400">Total Hours</span>
-                          <span className="text-white font-mono">{forecasts.reduce((sum, f) => sum + f.currentTotalHours, 0)}h</span>
+                          <span className="text-white font-mono">{selectedWeekMetrics.total}h</span>
                         </div>
                         <div className="flex justify-between text-xs">
                           <span className="text-slate-400">Available</span>
@@ -631,6 +666,8 @@ export default function App() {
                               maxCapacity={maxCapacity} 
                               onUpdateProject={sandboxMode ? handleUpdateProjectSandbox : undefined}
                               teamMembers={team}
+                              selectedWeekIndex={selectedWeekIndex}
+                              onWeekChange={setSelectedWeekIndex}
                             />
                           </div>
                         </motion.div>
@@ -661,7 +698,12 @@ export default function App() {
                           className="overflow-hidden"
                         >
                           <div className="p-4">
-                            <ForecastChart forecasts={forecasts} maxCapacity={maxCapacity} />
+                            <ForecastChart 
+                              forecasts={forecasts} 
+                              maxCapacity={maxCapacity} 
+                              onWeekClick={setSelectedWeekIndex}
+                              selectedWeekIndex={selectedWeekIndex}
+                            />
                           </div>
                         </motion.div>
                       )}
