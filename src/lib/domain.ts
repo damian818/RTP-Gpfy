@@ -8,8 +8,10 @@ const WORKFLOW: Record<string, string | ((proj: Project) => StageName)> = {
   'Customer Integration': 'Pre Go-Live',
   'Mixed Integration': 'Pre Go-Live',
   'Pre Go-Live': 'Soft Go-Live',
-  'Soft Go-Live': 'Completed',
+  'Soft Go-Live': 'Done',
   'Completed': '',
+  'Done': '',
+  'Churned': '',
   'On Hold': ''
 };
 
@@ -64,7 +66,7 @@ export function simulateProjectForecast(
       continue;
     }
 
-    if (currentStage === 'Completed' || currentStage === 'On Hold') {
+    if (currentStage === 'Completed' || currentStage === 'On Hold' || currentStage === 'Done' || currentStage === 'Churned' || project.isChurned || project.isCompleted) {
       forecast.push({ weekIndex: i, dateStr, hours: 0 });
       continue;
     }
@@ -136,10 +138,10 @@ export function generateTeamForecasts(
       
       const roleHours = getRoleHours(standard);
 
-      const currentPMHours = (proj.stage === 'On Hold' || proj.stage === 'Completed' || weeksUntilStart > 0) 
+      const currentPMHours = (proj.stage === 'On Hold' || proj.stage === 'Completed' || proj.stage === 'Done' || proj.stage === 'Churned' || proj.isChurned || proj.isCompleted || weeksUntilStart > 0) 
         ? 0 
         : roleHours.pm;
-      const currentFAHours = (proj.stage === 'On Hold' || proj.stage === 'Completed' || weeksUntilStart > 0) 
+      const currentFAHours = (proj.stage === 'On Hold' || proj.stage === 'Completed' || proj.stage === 'Done' || proj.stage === 'Churned' || proj.isChurned || proj.isCompleted || weeksUntilStart > 0) 
         ? 0 
         : roleHours.fa;
       const currentHours = currentPMHours + currentFAHours;
@@ -164,7 +166,7 @@ export function generateTeamForecasts(
     let activeProjectsCount = 0;
 
     projectForecasts.forEach(p => {
-      if (p.stage !== 'Completed' && p.stage !== 'On Hold') {
+      if (p.stage !== 'Completed' && p.stage !== 'On Hold' && p.stage !== 'Done' && p.stage !== 'Churned' && !p.isChurned && !p.isCompleted) {
         activeProjectsCount++;
         currentTotalHours += p.currentHours;
         currentPMHoursTotal += p.currentPMHours;

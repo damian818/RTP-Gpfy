@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard, AssignmentChange } from '../types';
 import { format, parseISO, isValid, addWeeks, differenceInWeeks } from 'date-fns';
-import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff } from 'lucide-react';
+import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -61,6 +61,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [filterFA, setFilterFA] = useState<string>('All FAs');
   const [filterDelay, setFilterDelay] = useState<string>('All Statuses');
   const [showChurned, setShowChurned] = useState(false);
+  const [showCompleted, setShowCompleted] = useState(false);
+  const [showOnHold, setShowOnHold] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectPM, setNewProjectPM] = useState('');
@@ -142,8 +144,10 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         if (filterDelay === 'On Track') matchesDelay = p.calculatedDelay <= 0 || p.stage === 'Done' || p.stage === 'On Hold';
         
         const matchesChurn = showChurned ? p.isChurned === true : p.isChurned !== true;
+        const matchesCompleted = showCompleted ? p.isCompleted === true : p.isCompleted !== true;
+        const matchesOnHold = showOnHold ? p.isOnHold === true : p.isOnHold !== true;
         
-        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay && matchesChurn;
+        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay && matchesChurn && matchesCompleted && matchesOnHold;
       })
       .sort((a, b) => {
         let valA: any = a[sortField as keyof Project] || '';
@@ -427,7 +431,61 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         return { 
           ...p, 
           isChurned: isChurning,
+          isCompleted: false, // Can't be churned and completed
+          isOnHold: false, // Can't be churned and on hold
           preChurnStage,
+          stage: targetStage,
+          stageStartDate: new Date().toISOString()
+        };
+      }
+      return p;
+    }));
+    if (error) setError(null);
+  };
+
+  const handleComplete = (id: string) => {
+    setLocalProjects(prev => prev.map(p => {
+      if (p.id === id) {
+        const isCompleting = !p.isCompleted;
+        return { 
+          ...p, 
+          isCompleted: isCompleting,
+          isChurned: false, // Can't be completed and churned
+          isOnHold: false, // Can't be completed and on hold
+          stage: isCompleting ? 'Done' as any : 'Initial' as any,
+          stageStartDate: new Date().toISOString()
+        };
+      }
+      return p;
+    }));
+    if (error) setError(null);
+  };
+
+  const handleOnHold = (id: string) => {
+    setLocalProjects(prev => prev.map(p => {
+      if (p.id === id) {
+        const isHolding = !p.isOnHold;
+        
+        let targetStage: StageName = p.stage;
+        let preHoldStage = p.preHoldStage;
+
+        if (isHolding) {
+          preHoldStage = p.stage;
+          targetStage = 'On Hold' as any;
+        } else {
+          if (p.preHoldStage && p.preHoldStage !== 'On Hold') {
+            targetStage = p.preHoldStage;
+          } else {
+             targetStage = 'Initial' as any;
+          }
+        }
+
+        return { 
+          ...p, 
+          isOnHold: isHolding,
+          isChurned: false, 
+          isCompleted: false,
+          preHoldStage,
           stage: targetStage,
           stageStartDate: new Date().toISOString()
         };
@@ -549,7 +607,13 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             {teamMembers.filter(t => t.roles.includes('FA')).map(tm => <option key={tm.id} value={tm.id}>{tm.name}</option>)}
           </select>
           <button 
-            onClick={() => setShowChurned(!showChurned)}
+            onClick={() => {
+              setShowChurned(!showChurned);
+              if (!showChurned) {
+                setShowCompleted(false);
+                setShowOnHold(false);
+              }
+            }}
             className={cn(
               "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
               showChurned 
@@ -558,7 +622,43 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             )}
           >
             <ZapOff size={14} />
-            {showChurned ? 'Show Active Only' : 'Show Churned Projects'}
+            {showChurned ? 'Show Active Only' : 'Show Churned'}
+          </button>
+          <button 
+            onClick={() => {
+              setShowCompleted(!showCompleted);
+              if (!showCompleted) {
+                setShowChurned(false);
+                setShowOnHold(false);
+              }
+            }}
+            className={cn(
+              "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
+              showCompleted 
+                ? "bg-emerald-100 dark:bg-emerald-900/30 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-400" 
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
+            )}
+          >
+            <CheckCircle2 size={14} />
+            {showCompleted ? 'Show Active Only' : 'Show Completed'}
+          </button>
+          <button 
+            onClick={() => {
+              setShowOnHold(!showOnHold);
+              if (!showOnHold) {
+                setShowChurned(false);
+                setShowCompleted(false);
+              }
+            }}
+            className={cn(
+              "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
+              showOnHold 
+                ? "bg-blue-100 dark:bg-blue-900/30 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-400" 
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
+            )}
+          >
+            <PauseCircle size={14} />
+            {showOnHold ? 'Show Active Only' : 'Show On Hold'}
           </button>
         </div>
       </div>
@@ -856,6 +956,30 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                     </td>
                     <td className="p-1 px-2 text-center text-slate-400 dark:text-slate-500">
                       <div className="flex items-center justify-center gap-1">
+                        <button 
+                          onClick={() => handleComplete(p.id)} 
+                          title={p.isCompleted ? "Reopen Project" : "Mark as Done"}
+                          className={cn(
+                            "p-1 rounded transition-colors",
+                            p.isCompleted 
+                              ? "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/10" 
+                              : "hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/10"
+                          )}
+                        >
+                          <CheckCircle2 size={14} />
+                        </button>
+                        <button 
+                          onClick={() => handleOnHold(p.id)} 
+                          title={p.isOnHold ? "Resume Project" : "Place On Hold"}
+                          className={cn(
+                            "p-1 rounded transition-colors",
+                            p.isOnHold 
+                              ? "text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/10" 
+                              : "hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/10"
+                          )}
+                        >
+                          <PauseCircle size={14} />
+                        </button>
                         <button 
                           onClick={() => handleChurn(p.id)} 
                           title={p.isChurned ? "Unchurn Project" : "Churn Project (Move to History)"}

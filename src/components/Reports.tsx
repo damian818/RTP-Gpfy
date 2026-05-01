@@ -84,7 +84,7 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
     });
 
     const bottleneckData = Object.entries(stageMetrics)
-      .filter(([stage]) => stage !== 'Done' && stage !== 'On Hold')
+      .filter(([stage]) => stage !== 'Done' && stage !== 'On Hold' && stage !== 'Churned' && stage !== 'Completed')
       .map(([stage, m]) => ({
         stage,
         avgDelay: Number((m.totalDelay / m.count).toFixed(1)),
@@ -160,7 +160,7 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
     // 4. Go-Live Forecast (Estimated Go-Live Dates)
     const forecastLimit = addWeeks(new Date(), forecastWeeks);
     const goLiveForecast = projects
-      .filter(p => p.stage !== 'Completed' && p.stage !== 'On Hold')
+      .filter(p => p.stage !== 'Completed' && p.stage !== 'On Hold' && p.stage !== 'Done' && p.stage !== 'Churned' && !p.isChurned && !p.isCompleted && !p.isOnHold)
       .map(p => {
         // Calculate remaining weeks based on matrix
         const currentStageIndex = matrix.findIndex(m => m.stageName === p.stage);
@@ -266,6 +266,8 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
                         )}>
                           {p.name}
                           {p.isChurned && <span className="text-[8px] bg-amber-100 dark:bg-amber-900/30 text-amber-600 px-1 rounded uppercase font-black">Churned</span>}
+                          {p.isCompleted && <span className="text-[8px] bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 px-1 rounded uppercase font-black">Done</span>}
+                          {p.isOnHold && <span className="text-[8px] bg-blue-100 dark:bg-blue-900/30 text-blue-600 px-1 rounded uppercase font-black">On Hold</span>}
                         </span>
                       </div>
                     ))}

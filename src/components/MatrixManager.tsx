@@ -45,6 +45,11 @@ export function MatrixManager({ matrix, onUpdateMatrix, isSaving }: { matrix: St
   };
 
   const handleRenameStage = (oldName: string, newName: string) => {
+    const systemStages = ['On Hold', 'Churned', 'Done'];
+    if (systemStages.includes(newName)) {
+      setError(`" ${newName}" is a system stage and cannot be defining in the matrix.`);
+      return;
+    }
     setLocalMatrix(prev => prev.map(m => m.stageName === oldName ? { ...m, stageName: newName } : m));
     if (error) setError(null);
   };

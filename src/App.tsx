@@ -117,13 +117,17 @@ export default function App() {
   const [maxCapacity, setMaxCapacity] = useState(35);
   const [sandboxMode, setSandboxMode] = useState(false);
   const [forecastWeeks, setForecastWeeks] = useState(5);
+  const [includeInactive, setIncludeInactive] = useState(false);
   
   // Filters
   const [showRolePM, setShowRolePM] = useState(true);
   const [showRoleFA, setShowRoleFA] = useState(true);
 
   // Derived state
-  const activeProjects = useMemo(() => projects.filter(p => !p.isChurned), [projects]);
+  const activeProjects = useMemo(() => {
+    if (includeInactive) return projects;
+    return projects.filter(p => !p.isChurned && !p.isCompleted && !p.isOnHold);
+  }, [projects, includeInactive]);
 
   const forecasts = useMemo(() => {
     // Only forecast for active team members
@@ -275,9 +279,12 @@ export default function App() {
     const loadData = async () => {
       try {
         const data = await api.getData();
+        // Filter out system stages from the matrix on load
+        const systemStages = ['On Hold', 'Churned', 'Done'];
+        const filteredMatrix = (data.matrix || []).filter(m => !systemStages.includes(m.stageName));
         setProjects(data.projects);
         setTeam(data.team);
-        setMatrix(data.matrix);
+        setMatrix(filteredMatrix);
         setHistory(data.history || []);
         // Important: set isFirstLoad to false AFTER data is set to avoid immediate auto-save
         setTimeout(() => setIsFirstLoad(false), 500);
@@ -485,6 +492,12 @@ export default function App() {
                   <input type="checkbox" checked={showRoleFA} onChange={e => setShowRoleFA(e.target.checked)} className="accent-cyan-600 w-4 h-4" /> FA
                 </label>
               </div>
+              <div className="flex items-center gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-1.5 rounded-lg shadow-sm">
+                <label className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold border-r border-slate-200 dark:border-slate-700 pr-3 mr-1">Project Status:</label>
+                <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
+                  <input type="checkbox" checked={!includeInactive} onChange={e => setIncludeInactive(!e.target.checked)} className="accent-cyan-600 w-4 h-4" /> Active Only
+                </label>
+              </div>
             </div>
             
             <div className="flex items-center gap-4">
@@ -572,7 +585,7 @@ export default function App() {
                         const avgWeeks = stageStd?.avgDurationWeeks || 0;
                         const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
                         const delayVal = avgWeeks > 0 ? weeksIn - avgWeeks : 0;
-                        return delayVal > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold' && p.stage !== 'Churned';
+                        return delayVal > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold' && p.stage !== 'Churned' && p.stage !== 'Done' && !p.isCompleted && !p.isOnHold;
                       }).length;
                     })()} 
                     label="Active Issues"
@@ -581,7 +594,7 @@ export default function App() {
                       const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
                       const avgWeeks = stageStd?.avgDurationWeeks || 0;
                       const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
-                      return (avgWeeks > 0 ? weeksIn - avgWeeks : 0) > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold' && p.stage !== 'Churned';
+                      return (avgWeeks > 0 ? weeksIn - avgWeeks : 0) > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold' && p.stage !== 'Churned' && p.stage !== 'Done' && !p.isCompleted && !p.isOnHold;
                     }) ? "text-rose-600 dark:text-rose-400" : "text-emerald-500"}
                     drillDown={
                       <DrillDownList 

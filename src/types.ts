@@ -31,7 +31,10 @@ export interface Project {
   stageStartDate: string; // ISO string
   integrationType: IntegrationType;
   isChurned?: boolean;
+  isCompleted?: boolean;
+  isOnHold?: boolean;
   preChurnStage?: StageName;
+  preHoldStage?: StageName;
   history?: {
     stage: StageName;
     startedAt: string;
