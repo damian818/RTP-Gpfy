@@ -9,10 +9,15 @@ import { TeamManager } from './components/TeamManager';
 import { Chatbot } from './components/Chatbot';
 import { differenceInWeeks, isValid, parseISO } from 'date-fns';
 import { Reports } from './components/Reports';
-import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3 } from 'lucide-react';
+import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut } from 'lucide-react';
 import { Project, TeamMember, StageStandard, AssignmentChange } from './types';
 import { api } from './services/api';
 import { motion, AnimatePresence } from 'motion/react';
+import { supabase } from './lib/supabase';
+import { Login } from './components/Login';
+import { User } from '@supabase/supabase-js';
+
+const REQUIRED_DOMAIN = 'gappify.com';
 
 const Logo = ({ size = 20, className = "" }: { size?: number, className?: string }) => (
   <div className={`relative flex items-center justify-center ${className}`} style={{ width: size * 1.5, height: size * 1.5 }}>
@@ -83,6 +88,10 @@ function KPICard({ title, value, label, drillDown, icon, colorClass = "text-slat
 }
 
 export default function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+
   const [activeTab, setActiveTab] = useState<'dashboard' | 'projects' | 'reports' | 'matrix' | 'team' | 'settings'>('dashboard');
   // States
   const [projects, setProjects] = useState<Project[]>([]);
@@ -166,6 +175,48 @@ export default function App() {
     handleUpdateProjectsWithHistory([newProj, ...projects], []);
   };
 
+  // Authentication check
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      const currentUser = session?.user ?? null;
+      
+      if (currentUser && currentUser.email) {
+        if (currentUser.email.endsWith(`@${REQUIRED_DOMAIN}`)) {
+          setUser(currentUser);
+        } else {
+          // Access denied - wrong domain
+          supabase.auth.signOut();
+          setAuthError(`Access restricted to @${REQUIRED_DOMAIN} members only.`);
+        }
+      }
+      setAuthChecking(false);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const currentUser = session?.user ?? null;
+      if (currentUser && currentUser.email) {
+        if (currentUser.email.endsWith(`@${REQUIRED_DOMAIN}`)) {
+          setUser(currentUser);
+          setAuthError(null);
+        } else {
+          supabase.auth.signOut();
+          setAuthError(`Access restricted to @${REQUIRED_DOMAIN} members only.`);
+          setUser(null);
+        }
+      } else {
+        setUser(null);
+      }
+      setAuthChecking(false);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+  };
+
   // Persistence logic (Load)
   useEffect(() => {
     const loadData = async () => {
@@ -236,6 +287,30 @@ export default function App() {
 
   const sidebarWidth = isDesktopSidebarCollapsed ? 'w-20' : 'w-64';
 
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center">
+        <Loader2 className="text-cyan-600 animate-spin mb-4" size={48} />
+        <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">Verifying Session...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <>
+        <Login />
+        {authError && (
+          <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[200]">
+            <div className="bg-rose-500 text-white px-6 py-3 rounded-2xl shadow-2xl font-bold text-sm border border-white/20 animate-bounce">
+              {authError}
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="flex h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-200 font-sans selection:bg-cyan-900/30 overflow-hidden">
       
@@ -252,9 +327,15 @@ export default function App() {
               <Logo size={22} />
             </div>
             {!isDesktopSidebarCollapsed && (
-              <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white leading-none whitespace-nowrap">
-                Resource<br/>Tracker
-              </h1>
+              <div className="flex flex-col min-w-0 transition-opacity duration-300">
+                <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white leading-none whitespace-nowrap">
+                  Resource<br/>Tracker
+                </h1>
+                <div className="flex items-center gap-1.5 mt-1">
+                   <div className="w-1 h-1 rounded-full bg-emerald-500"></div>
+                   <span className="text-[9px] font-black text-slate-500 dark:text-slate-400 uppercase truncate max-w-[100px]">{user?.email?.split('@')[0]}</span>
+                </div>
+              </div>
             )}
           </div>
           <button className="lg:hidden text-slate-500 dark:text-slate-400 shrink-0" onClick={toggleSidebar}>
@@ -291,7 +372,16 @@ export default function App() {
               {isDarkMode ? <Sun size={18} className="text-yellow-400" /> : <Moon size={18} className="text-slate-600" />}
             </button>
           </div>
-        <button title="Export CSV" onClick={handleExport} className={`w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white py-2 rounded-xl font-semibold transition-colors text-xs ${isDesktopSidebarCollapsed ? 'px-0' : ''}`}>
+          
+          <button 
+            title="Log Out" 
+            onClick={handleLogout} 
+            className={`w-full flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 py-2 rounded-xl font-semibold transition-colors text-xs ${isDesktopSidebarCollapsed ? 'px-0' : ''}`}
+          >
+            <LogOut size={16} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Sign Out</span>}
+          </button>
+
+          <button title="Export CSV" onClick={handleExport} className={`w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white py-2 rounded-xl font-semibold transition-colors text-xs ${isDesktopSidebarCollapsed ? 'px-0' : ''}`}>
           <Download size={16} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap">Export CSV</span>}
         </button>
           

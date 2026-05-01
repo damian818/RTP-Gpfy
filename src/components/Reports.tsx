@@ -9,7 +9,22 @@ import { cn } from '../lib/utils';
 export function Reports({ projects, team, matrix }: { projects: Project[], team: TeamMember[], matrix: StageStandard[] }) {
   const analytics = useMemo(() => {
     const reportData = projects.map(p => {
-      const history = p.history || [];
+      let history = p.history || [];
+      
+      // Fallback: If no history exists, create a virtual history entry for the current stage
+      if (history.length === 0 && p.stage) {
+        history = [{
+          stage: p.stage,
+          startedAt: p.stageStartDate,
+        }];
+      } else if (history.length > 0 && p.stage && history[history.length - 1].stage !== p.stage) {
+        // If history exists but doesn't include current stage, add it
+        history = [...history, {
+          stage: p.stage,
+          startedAt: p.stageStartDate
+        }];
+      }
+
       const stageAnalysis = history.map(h => {
         const standard = matrix.find(m => m.stageName === h.stage && m.clientSize === p.clientSize);
         const duration = h.completedAt 
