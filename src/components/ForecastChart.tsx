@@ -43,7 +43,7 @@ export function ForecastChart({
           margin={{ top: 5, right: 30, left: 0, bottom: 20 }}
           onClick={(data) => {
             if (data && data.activeTooltipIndex !== undefined && onWeekClick) {
-              onWeekClick(data.activeTooltipIndex);
+              onWeekClick(Number(data.activeTooltipIndex));
             }
           }}
         >

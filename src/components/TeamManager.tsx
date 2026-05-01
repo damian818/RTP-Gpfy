@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { TeamMember, Role } from '../types';
-import { Plus, Trash2, Save, AlertCircle, Loader2, Search, Upload, Download } from 'lucide-react';
+import { TeamMember, Role, AdminRole } from '../types';
+import { Plus, Trash2, Save, AlertCircle, Loader2, Search, Upload, Download, ShieldCheck, User } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -23,6 +23,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
   const [newMemberName, setNewMemberName] = useState('');
   const [newMemberEmail, setNewMemberEmail] = useState('');
   const [newMemberRoles, setNewMemberRoles] = useState<Role[]>(['PM']);
+  const [newMemberAdminRole, setNewMemberAdminRole] = useState<AdminRole>('System User');
 
   const filteredAndSortedTeam = useMemo(() => {
     return localTeam
@@ -85,12 +86,14 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       name: newMemberName.trim(),
       email: newMemberEmail.trim(),
       roles: newMemberRoles,
+      adminRole: newMemberAdminRole,
       isActive: true
     };
     setLocalTeam([newMember, ...localTeam]);
     setNewMemberName('');
     setNewMemberEmail('');
     setNewMemberRoles(['PM']);
+    setNewMemberAdminRole('System User');
     setIsAddModalOpen(false);
     if (error) setError(null);
   };
@@ -330,7 +333,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                   
                   <div>
                     <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Member Roles (Select all that apply)</label>
-                    <div className="flex gap-3">
+                    <div className="flex gap-3 mb-4">
                       {(['PM', 'FA'] as Role[]).map(role => (
                         <button
                           key={role}
@@ -348,6 +351,27 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                               : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700"
                           )}
                         >
+                          {role}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">System Permissions</label>
+                    <div className="flex gap-3">
+                      {(['System Manager', 'System User'] as AdminRole[]).map(role => (
+                        <button
+                          key={role}
+                          onClick={() => setNewMemberAdminRole(role)}
+                          className={cn(
+                            "flex-1 py-3 px-4 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-2",
+                            newMemberAdminRole === role
+                              ? "bg-emerald-50 border-emerald-500 text-emerald-600 dark:bg-emerald-900/20 shadow-sm shadow-emerald-500/10"
+                              : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700"
+                          )}
+                        >
+                          {role === 'System Manager' ? <ShieldCheck size={14}/> : <User size={14}/>}
                           {role}
                         </button>
                       ))}
@@ -387,6 +411,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
               </th>
               <th className="p-3">Email</th>
               <th className="p-3">Role</th>
+              <th className="p-3">System Permissions</th>
               <th className="p-3">Status</th>
               <th className="p-3 text-center w-12"></th>
             </tr>
@@ -418,6 +443,19 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                       <span className="text-slate-700 dark:text-slate-300">FA</span>
                     </label>
                   </div>
+                </td>
+                <td className="p-2">
+                  <select 
+                    value={t.adminRole || 'System User'} 
+                    onChange={e => handleUpdate(t.id, 'adminRole', e.target.value)}
+                    className={cn(
+                      "w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-xs font-bold",
+                      t.adminRole === 'System Manager' ? "text-emerald-600 dark:text-emerald-400" : "text-slate-600 dark:text-slate-400"
+                    )}
+                  >
+                    <option value="System User">System User</option>
+                    <option value="System Manager">System Manager</option>
+                  </select>
                 </td>
                 <td className="p-2">
                   <button 

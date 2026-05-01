@@ -10,9 +10,10 @@ interface HeatmapProps {
   teamMembers: TeamMember[];
   selectedWeekIndex: number;
   onWeekChange: (index: number) => void;
+  isManager?: boolean;
 }
 
-export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, selectedWeekIndex, onWeekChange }: HeatmapProps) {
+export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, selectedWeekIndex, onWeekChange, isManager = false }: HeatmapProps) {
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
   const toggleRow = (id: string) => {
@@ -166,7 +167,7 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, 
                                     </span>
                                   </td>
                                   <td className="p-2">
-                                    {onUpdateProject ? (
+                                    {(onUpdateProject && isManager) ? (
                                       <select 
                                         value={proj.integrationType} 
                                         onChange={(e) => onUpdateProject({ ...proj, integrationType: e.target.value as any })}
@@ -186,7 +187,8 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, 
                                       <select 
                                         value={proj.pmId} 
                                         onChange={(e) => onUpdateProject({ ...proj, pmId: e.target.value })}
-                                        className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-800 dark:text-slate-200 outline-none focus:border-cyan-500"
+                                        disabled={!isManager}
+                                        className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-800 dark:text-slate-200 outline-none focus:border-cyan-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                         onClick={(e) => e.stopPropagation()}
                                         title="PM"
                                       >
@@ -195,7 +197,8 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, 
                                       <select 
                                         value={proj.faId} 
                                         onChange={(e) => onUpdateProject({ ...proj, faId: e.target.value })}
-                                        className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-800 dark:text-slate-200 outline-none focus:border-cyan-500"
+                                        disabled={!isManager}
+                                        className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-800 dark:text-slate-200 outline-none focus:border-cyan-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                         onClick={(e) => e.stopPropagation()}
                                         title="FA"
                                       >

@@ -1,4 +1,4 @@
-import { Project, StageStandard, TeamMember, AssignmentChange } from '../types';
+import { Project, StageStandard, TeamMember, AssignmentChange, UserSettings } from '../types';
 import { supabase } from '../lib/supabase';
 
 export const api = {
@@ -26,7 +26,7 @@ export const api = {
         team: data.team || [],
         projects: data.projects || [],
         matrix: data.matrix || [],
-        history: data.history || [] // Fallback if column missing in select * but usually it won't be if it's not in schema
+        history: data.history || []
       };
     } catch (error) {
       console.error('API Error:', error);
@@ -44,16 +44,11 @@ export const api = {
         updated_at: new Date().toISOString()
       };
       
-      // We know from the error logs that 'history' column might be missing in your Supabase table.
-      // We'll attempt the save, and if it fails due to the missing column (PGRST204), 
-      // we'll try again WITHOUT the history field to ensure the rest of your app keeps working.
-      
       let { error } = await supabase
         .from('app_state')
         .upsert({ ...payload, history }, { onConflict: 'id' });
 
       if (error && error.code === 'PGRST204') {
-        console.warn('History column missing in Supabase, saving without history trail.');
         const { error: retryError } = await supabase
           .from('app_state')
           .upsert(payload, { onConflict: 'id' });
@@ -64,6 +59,40 @@ export const api = {
       return true;
     } catch (error) {
       console.error('Save API Error:', error);
+      return false;
+    }
+  },
+
+  async getUserSettings(email: string): Promise<UserSettings | null> {
+    try {
+      const { data, error } = await supabase
+        .from('user_settings')
+        .select('settings')
+        .eq('email', email.toLowerCase())
+        .maybeSingle();
+      
+      if (error) throw error;
+      return data?.settings || null;
+    } catch (error) {
+      console.error('Fetch Settings Error:', error);
+      return null;
+    }
+  },
+
+  async saveUserSettings(email: string, settings: UserSettings): Promise<boolean> {
+    try {
+      const { error } = await supabase
+        .from('user_settings')
+        .upsert({ 
+          email: email.toLowerCase(), 
+          settings,
+          updated_at: new Date().toISOString() 
+        }, { onConflict: 'email' });
+      
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      console.error('Save Settings Error:', error);
       return false;
     }
   }

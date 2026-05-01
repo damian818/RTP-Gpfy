@@ -3,12 +3,14 @@ export type IntegrationType = 'GPFY Integration' | 'Customer Integration' | 'Mix
 export type StageName = string;
 
 export type Role = 'PM' | 'FA';
+export type AdminRole = 'System Manager' | 'System User';
 
 export interface TeamMember {
   id: string;
   name: string;
   email?: string;
   roles: Role[];
+  adminRole?: AdminRole;
   isActive: boolean;
 }
 

@@ -5,7 +5,7 @@ import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, Chev
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
-export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history, currentMemberId }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[], currentMemberId?: string }) {
+export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history, currentMemberId, isManager = false }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[], currentMemberId?: string, isManager?: boolean }) {
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
 
   // Sync with props when coming from API
@@ -561,25 +561,29 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       <div className="flex flex-col gap-3 mb-4">
         <div className="flex justify-between items-start">
           <div className="flex gap-2 items-center flex-wrap">
-            <button 
-              onClick={() => setIsAddModalOpen(true)} 
-              className="flex items-center gap-1 text-xs bg-cyan-600 hover:bg-cyan-700 text-white px-3 py-1.5 rounded-lg font-bold shadow-sm transition-all hover:scale-105 active:scale-95"
-            >
-              <Plus size={14} /> New Project
-            </button>
-            <div className="flex items-center">
-              <label className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded-l hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer border-r-0">
-                <Upload size={14} /> Import CSV
-                <input type="file" accept=".csv" className="hidden" onChange={handleFileUpload} />
-              </label>
+            {isManager && (
               <button 
-                onClick={downloadTemplate} 
-                title="Download CSV Template"
-                className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded-r hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-cyan-600 transition-colors border-l"
+                onClick={() => setIsAddModalOpen(true)} 
+                className="flex items-center gap-1 text-xs bg-cyan-600 hover:bg-cyan-700 text-white px-3 py-1.5 rounded-lg font-bold shadow-sm transition-all hover:scale-105 active:scale-95"
               >
-                <Download size={14} />
+                <Plus size={14} /> New Project
               </button>
-            </div>
+            )}
+            {isManager && (
+              <div className="flex items-center">
+                <label className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded-l hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer border-r-0">
+                  <Upload size={14} /> Import CSV
+                  <input type="file" accept=".csv" className="hidden" onChange={handleFileUpload} />
+                </label>
+                <button 
+                  onClick={downloadTemplate} 
+                  title="Download CSV Template"
+                  className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded-r hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-cyan-600 transition-colors border-l"
+                >
+                  <Download size={14} />
+                </button>
+              </div>
+            )}
             <div className="flex items-center gap-2 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
               {isSaving ? (
                 <div className="flex items-center gap-1.5 text-cyan-600 dark:text-cyan-400 font-bold text-xs">
@@ -919,11 +923,22 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                         <button onClick={() => toggleExpand(p.id)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
                           {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                         </button>
-                        <input type="text" value={p.name} onChange={e => handleUpdate(p.id, 'name', e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-medium text-xs shadow-sm" />
+                        <input 
+                          type="text" 
+                          value={p.name} 
+                          onChange={e => handleUpdate(p.id, 'name', e.target.value)} 
+                          disabled={!isManager}
+                          className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-medium text-xs shadow-sm disabled:cursor-not-allowed" 
+                        />
                       </div>
                     </td>
                     <td className="p-1 px-2">
-                      <select value={p.pmId} onChange={e => handleUpdate(p.id, 'pmId', e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs">
+                      <select 
+                        value={p.pmId} 
+                        onChange={e => handleUpdate(p.id, 'pmId', e.target.value)} 
+                        disabled={!isManager}
+                        className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
                         {p.pmId === '' && <option value="">Select PM</option>}
                         {teamMembers.filter(t => t.roles.includes('PM') && (t.isActive !== false || t.id === p.pmId)).map(tm => (
                           <option key={tm.id} value={tm.id}>
@@ -933,7 +948,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                       </select>
                     </td>
                     <td className="p-1 px-2">
-                      <select value={p.faId} onChange={e => handleUpdate(p.id, 'faId', e.target.value)} className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs">
+                      <select 
+                        value={p.faId} 
+                        onChange={e => handleUpdate(p.id, 'faId', e.target.value)} 
+                        disabled={!isManager}
+                        className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
                         {p.faId === '' && <option value="">Select FA</option>}
                         {teamMembers.filter(t => t.roles.includes('FA') && (t.isActive !== false || t.id === p.faId)).map(tm => (
                           <option key={tm.id} value={tm.id}>
@@ -1036,7 +1056,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                         >
                           <ZapOff size={14} />
                         </button>
-                        <button onClick={() => handleDelete(p.id)} className="hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-500/10 transition-colors"><Trash2 size={14} /></button>
+                        {isManager && (
+                          <button onClick={() => handleDelete(p.id)} className="hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-500/10 transition-colors">
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

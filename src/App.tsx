@@ -107,6 +107,8 @@ export default function App() {
   const [isDarkMode, setIsDarkMode] = useState(true);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isDesktopSidebarCollapsed, setIsDesktopSidebarCollapsed] = useState(false);
+  const [isSettingsSaving, setIsSettingsSaving] = useState(false);
+  const [settingsSaveSuccess, setSettingsSaveSuccess] = useState(false);
   
   // Dashboard Section states
   const [isHeatmapExpanded, setIsHeatmapExpanded] = useState(true);
@@ -140,8 +142,18 @@ export default function App() {
     return team.find(t => t.email?.toLowerCase() === user.email?.toLowerCase());
   }, [team, user]);
 
+  const isManager = useMemo(() => {
+    return currentUserMember?.adminRole === 'System Manager';
+  }, [currentUserMember]);
+
   const activeProjects = useMemo(() => {
     let filtered = projects;
+    
+    // RBAC: System Users only see their own projects
+    if (!isManager && currentUserMember) {
+      filtered = filtered.filter(p => p.pmId === currentUserMember.id || p.faId === currentUserMember.id);
+    }
+
     if (!includeInactive) {
       filtered = filtered.filter(p => !p.isChurned && !p.isCompleted && !p.isOnHold);
     }
@@ -149,7 +161,7 @@ export default function App() {
       filtered = filtered.filter(p => p.pmId === currentUserMember.id || p.faId === currentUserMember.id);
     }
     return filtered;
-  }, [projects, includeInactive, filterMyProjects, currentUserMember]);
+  }, [projects, includeInactive, filterMyProjects, currentUserMember, isManager]);
 
   const forecasts = useMemo(() => {
     // Only forecast for active team members
@@ -309,18 +321,22 @@ export default function App() {
         setMatrix(filteredMatrix);
         setHistory(data.history || []);
 
-        // Load settings from localStorage
-        const savedSettings = localStorage.getItem(`settings_${user?.email}`);
-        if (savedSettings) {
-          const parsed = JSON.parse(savedSettings) as UserSettings;
-          setUserSettings(parsed);
-          setIncludeInactive(!parsed.defaultActiveOnly);
-          setFilterMyProjects(parsed.defaultMyProjectsOnly);
-          setForecastWeeks(parsed.forecastWeeks || 5);
-          setMaxCapacity(parsed.maxCapacity || 35);
-          setSandboxMode(parsed.sandboxMode || false);
-          if (parsed.theme === 'dark') setIsDarkMode(true);
-          else if (parsed.theme === 'light') setIsDarkMode(false);
+        // Load settings from Supabase (preferred) or localStorage (fallback)
+        if (user?.email) {
+          try {
+            const dbSettings = await api.getUserSettings(user.email);
+            if (dbSettings) {
+              applySettings(dbSettings);
+            } else {
+              // Fallback to localStorage
+              const savedSettings = localStorage.getItem(`settings_${user.email}`);
+              if (savedSettings) {
+                applySettings(JSON.parse(savedSettings));
+              }
+            }
+          } catch (err) {
+            console.error('Failed to load DB settings:', err);
+          }
         }
 
         // Important: set isFirstLoad to false AFTER data is set to avoid immediate auto-save
@@ -332,7 +348,18 @@ export default function App() {
       }
     };
     loadData();
-  }, []);
+  }, [user?.email]);
+
+  const applySettings = (parsed: UserSettings) => {
+    setUserSettings(parsed);
+    setIncludeInactive(!parsed.defaultActiveOnly);
+    setFilterMyProjects(parsed.defaultMyProjectsOnly);
+    setForecastWeeks(parsed.forecastWeeks || 5);
+    setMaxCapacity(parsed.maxCapacity || 35);
+    setSandboxMode(parsed.sandboxMode || false);
+    if (parsed.theme === 'dark') setIsDarkMode(true);
+    else if (parsed.theme === 'light') setIsDarkMode(false);
+  };
 
   // Auto-save logic (Debounced)
   useEffect(() => {
@@ -369,6 +396,21 @@ export default function App() {
   const handleUpdateMatrix = (newMatrix: StageStandard[]) => {
     setMatrix(newMatrix);
     setHasUnsavedChanges(true);
+  };
+
+  const handleSaveSettings = async () => {
+    if (!user?.email) return;
+    setIsSettingsSaving(true);
+    try {
+      await api.saveUserSettings(user.email, userSettings);
+      localStorage.setItem(`settings_${user.email}`, JSON.stringify(userSettings));
+      setSettingsSaveSuccess(true);
+      setTimeout(() => setSettingsSaveSuccess(false), 3000);
+    } catch (err) {
+      console.error('Failed to save settings:', err);
+    } finally {
+      setIsSettingsSaving(false);
+    }
   };
 
   useEffect(() => {
@@ -451,12 +493,18 @@ export default function App() {
           <button title="Performance Reports" onClick={() => { setActiveTab('reports'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'reports' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
             <BarChart3 size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Performance Reports</span>}
           </button>
-          <button title="Team Members" onClick={() => { setActiveTab('team'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'team' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <Users size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Team Members</span>}
-          </button>
-          <button title="Standards Matrix" onClick={() => { setActiveTab('matrix'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'matrix' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <TableProperties size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Standards Matrix</span>}
-          </button>
+          
+          {isManager && (
+            <>
+              <button title="Team Members" onClick={() => { setActiveTab('team'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'team' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                <Users size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Team Members</span>}
+              </button>
+              <button title="Standards Matrix" onClick={() => { setActiveTab('matrix'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'matrix' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                <TableProperties size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Standards Matrix</span>}
+              </button>
+            </>
+          )}
+
           <button title="Settings" onClick={() => { setActiveTab('settings'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'settings' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
             <Settings2 size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Settings</span>}
           </button>
@@ -535,8 +583,14 @@ export default function App() {
                   <input type="checkbox" checked={!includeInactive} onChange={e => setIncludeInactive(!e.target.checked)} className="accent-cyan-600 w-4 h-4" /> Active Only
                 </label>
                 {currentUserMember && (
-                  <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300 border-l border-slate-200 dark:border-slate-700 pl-3">
-                    <input type="checkbox" checked={filterMyProjects} onChange={e => setFilterMyProjects(e.target.checked)} className="accent-cyan-600 w-4 h-4" /> My Projects
+                  <label className={`flex items-center gap-2 cursor-pointer text-sm font-bold border-l border-slate-200 dark:border-slate-700 pl-3 ${!isManager ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                    <input 
+                      type="checkbox" 
+                      checked={!isManager ? true : filterMyProjects} 
+                      onChange={e => isManager && setFilterMyProjects(e.target.checked)} 
+                      disabled={!isManager}
+                      className="accent-cyan-600 w-4 h-4 cursor-pointer disabled:cursor-not-allowed" 
+                    /> My Projects
                   </label>
                 )}
               </div>
@@ -725,6 +779,7 @@ export default function App() {
                               teamMembers={team}
                               selectedWeekIndex={selectedWeekIndex}
                               onWeekChange={setSelectedWeekIndex}
+                              isManager={isManager}
                             />
                           </div>
                         </motion.div>
@@ -783,6 +838,7 @@ export default function App() {
                   isSaving={isSaving}
                   history={history}
                   currentMemberId={currentUserMember?.id}
+                  isManager={isManager}
                 />
               </div>
             )}
@@ -813,7 +869,7 @@ export default function App() {
                 <div className="flex justify-between items-center mb-6">
                   <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest">User Settings</h2>
                   <div className="flex items-center gap-2 text-xs font-bold text-cyan-600 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-900/30 px-3 py-1 rounded-full border border-cyan-100 dark:border-cyan-800/50">
-                    <ShieldAlert size={12}/> Connected as {currentUserMember ? currentUserMember.name : 'Unlinked Resource'}
+                    <ShieldAlert size={12}/> {isManager ? 'System Manager' : 'System User'}: {currentUserMember ? currentUserMember.name : 'Unlinked Resource'}
                   </div>
                 </div>
                 
@@ -829,7 +885,6 @@ export default function App() {
                             const newSettings = { ...userSettings, defaultActiveOnly: newValue };
                             setUserSettings(newSettings);
                             setIncludeInactive(!newValue);
-                            localStorage.setItem(`settings_${user?.email}`, JSON.stringify(newSettings));
                           }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: userSettings.defaultActiveOnly ? '0%' : '50%' }}/>
                           <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
                         </div>
@@ -847,7 +902,6 @@ export default function App() {
                             const newSettings = { ...userSettings, defaultMyProjectsOnly: newValue };
                             setUserSettings(newSettings);
                             setFilterMyProjects(newValue);
-                            localStorage.setItem(`settings_${user?.email}`, JSON.stringify(newSettings));
                           }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: userSettings.defaultMyProjectsOnly ? '0%' : '50%' }}/>
                           <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
                         </div>
@@ -856,61 +910,82 @@ export default function App() {
                     </div>
                   </div>
 
-                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest pt-4 border-t border-slate-100 dark:border-slate-800">Global System Config</h3>
-                  <div className="flex flex-col gap-2">
-                    <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Forecast Length (Weeks)</label>
-                    <p className="text-xs text-slate-500 mb-2">Adjust how far into the future the predictive models compile data.</p>
-                    <div className="flex items-center gap-4">
-                      <input type="range" min="5" max="52" value={forecastWeeks} onChange={e => {
-                        const val = Number(e.target.value);
-                        setForecastWeeks(val);
-                        const newSettings = { ...userSettings, forecastWeeks: val };
-                        setUserSettings(newSettings);
-                        localStorage.setItem(`settings_${user?.email}`, JSON.stringify(newSettings));
-                      }} className="w-full max-w-md accent-cyan-600" />
-                      <span className="text-sm font-mono text-cyan-600 dark:text-cyan-400 font-bold bg-cyan-50 dark:bg-cyan-900/30 px-2 py-1 rounded">{forecastWeeks} weeks</span>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Max Capacity (Hours/Week)</label>
-                    <p className="text-xs text-slate-500 mb-2">The targeted 100% utilization threshold for members.</p>
-                    <input type="number" value={maxCapacity} onChange={e => {
-                      const val = Number(e.target.value);
-                      setMaxCapacity(val);
-                      const newSettings = { ...userSettings, maxCapacity: val };
-                      setUserSettings(newSettings);
-                      localStorage.setItem(`settings_${user?.email}`, JSON.stringify(newSettings));
-                    }} className="w-full max-w-[120px] bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 outline-none focus:border-cyan-500 font-mono text-slate-900 dark:text-slate-100" />
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Sandbox Mode</label>
-                    <p className="text-xs text-slate-500 mb-2">Enable drag-and-drop & drop-down overriding of project stages natively in the dashboard heatmap to simulate resource changes in real time.</p>
-                    <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 w-max px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
-                      <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
-                        <input type="checkbox" checked={sandboxMode} onChange={() => {
-                          const val = !sandboxMode;
-                          setSandboxMode(val);
-                          const newSettings = { ...userSettings, sandboxMode: val };
-                          setUserSettings(newSettings);
-                          localStorage.setItem(`settings_${user?.email}`, JSON.stringify(newSettings));
-                        }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: sandboxMode ? '0%' : '50%' }}/>
-                        <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
+                  {isManager && (
+                    <>
+                      <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest pt-4 border-t border-slate-100 dark:border-slate-800">Global System Config</h3>
+                      <div className="flex flex-col gap-2">
+                        <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Forecast Length (Weeks)</label>
+                        <p className="text-xs text-slate-500 mb-2">Adjust how far into the future the predictive models compile data.</p>
+                        <div className="flex items-center gap-4">
+                          <input type="range" min="5" max="52" value={forecastWeeks} onChange={e => {
+                            const val = Number(e.target.value);
+                            setForecastWeeks(val);
+                            const newSettings = { ...userSettings, forecastWeeks: val };
+                            setUserSettings(newSettings);
+                          }} className="w-full max-w-md accent-cyan-600" />
+                          <span className="text-sm font-mono text-cyan-600 dark:text-cyan-400 font-bold bg-cyan-50 dark:bg-cyan-900/30 px-2 py-1 rounded">{forecastWeeks} weeks</span>
+                        </div>
                       </div>
-                      <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{sandboxMode ? 'Enabled' : 'Disabled'}</span>
-                    </label>
+
+                      <div className="flex flex-col gap-2">
+                        <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Max Capacity (Hours/Week)</label>
+                        <p className="text-xs text-slate-500 mb-2">The targeted 100% utilization threshold for members.</p>
+                        <input type="number" value={maxCapacity} onChange={e => {
+                          const val = Number(e.target.value);
+                          setMaxCapacity(val);
+                          const newSettings = { ...userSettings, maxCapacity: val };
+                          setUserSettings(newSettings);
+                        }} className="w-full max-w-[120px] bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 outline-none focus:border-cyan-500 font-mono text-slate-900 dark:text-slate-100" />
+                      </div>
+
+                      <div className="flex flex-col gap-2">
+                        <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Sandbox Mode</label>
+                        <p className="text-xs text-slate-500 mb-2">Enable drag-and-drop & drop-down overriding of project stages natively in the dashboard heatmap to simulate resource changes in real time.</p>
+                        <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 w-max px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
+                          <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
+                            <input type="checkbox" checked={sandboxMode} onChange={() => {
+                              const val = !sandboxMode;
+                              setSandboxMode(val);
+                              const newSettings = { ...userSettings, sandboxMode: val };
+                              setUserSettings(newSettings);
+                            }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: sandboxMode ? '0%' : '50%' }}/>
+                            <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
+                          </div>
+                          <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{sandboxMode ? 'Enabled' : 'Disabled'}</span>
+                        </label>
+                      </div>
+                    </>
+                  )}
+                  
+                  <div className="flex items-center gap-4 pt-6 mt-6 border-t border-slate-100 dark:border-slate-800">
+                    <button 
+                      onClick={handleSaveSettings}
+                      disabled={isSettingsSaving}
+                      className="flex items-center gap-2 px-6 py-2.5 bg-cyan-600 hover:bg-cyan-700 text-white font-bold rounded-xl shadow-lg shadow-cyan-500/20 transition-all active:scale-95 disabled:opacity-50"
+                    >
+                      {isSettingsSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
+                      Save Preferences
+                    </button>
+                    {settingsSaveSuccess && (
+                      <motion.div 
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-2 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-1.5 rounded-lg border border-emerald-100 dark:border-emerald-500/20"
+                      >
+                        <ShieldAlert size={14} />
+                        Preferences synced to your cloud profile
+                      </motion.div>
+                    )}
                   </div>
                 </div>
               </div>
             )}
-            
           </div>
-          )}
-        </main>
-      </div>
+        )}
+      </main>
 
       <Chatbot projects={projects} team={team} forecasts={forecasts} onAddProject={handleChatbotAddProject} />
     </div>
-  );
+  </div>
+);
 }
