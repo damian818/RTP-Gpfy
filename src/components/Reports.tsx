@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Project, TeamMember, StageStandard } from '../types';
-import { differenceInWeeks, parseISO, isValid } from 'date-fns';
+import { differenceInWeeks, parseISO, isValid, addWeeks } from 'date-fns';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
 import { BarChart3, TrendingUp, AlertTriangle, Users, Layout, Zap, Clock } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -132,13 +132,42 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
     const avgEfficiency = Number((bottleneckData.reduce((sum: number, s) => sum + s.efficiency, 0) / (bottleneckData.length || 1)).toFixed(2));
     const avgAssigneeDelay = Number((assigneeData.reduce((sum: number, a) => sum + a.avgDelay, 0) / (assigneeData.length || 1)).toFixed(1));
 
+    // 4. Go-Live Forecast (Estimated Go-Live Dates)
+    const goLiveForecast = projects
+      .filter(p => p.stage !== 'Completed' && p.stage !== 'On Hold')
+      .map(p => {
+        // Calculate remaining weeks based on matrix
+        const currentStageIndex = matrix.findIndex(m => m.stageName === p.stage);
+        const remainingStages = matrix.filter((m, idx) => idx > currentStageIndex && m.clientSize === p.clientSize);
+        const remainingWeeks = remainingStages.reduce((sum, s) => sum + s.avgDurationWeeks, 0);
+        
+        // Use current stage finish estimate
+        const currentStageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
+        const elapsed = p.stageStartDate ? differenceInWeeks(new Date(), parseISO(p.stageStartDate)) : 0;
+        const currentRemaining = Math.max(0, (currentStageStd?.avgDurationWeeks || 0) - elapsed);
+        
+        const totalWeeksToLive = currentRemaining + remainingWeeks;
+        const estimatedDate = addWeeks(new Date(), totalWeeksToLive);
+        
+        return {
+          id: p.id,
+          name: p.name,
+          date: estimatedDate,
+          weeks: totalWeeksToLive,
+          size: p.clientSize
+        };
+      })
+      .sort((a, b) => a.date.getTime() - b.date.getTime())
+      .slice(0, 10);
+
     return {
       bottleneckData: bottleneckData.length > 0 ? bottleneckData : [{ stage: 'No Data', avgDelay: 0, avgDuration: 0, standard: 0, efficiency: 0 }],
       assigneeData: assigneeData.length > 0 ? assigneeData : [{ name: 'No Team', role: '', avgDelay: 0, projectCount: 0, efficiency: 0, bestStage: 'N/A' }],
       sizeData: sizeData.length > 0 ? sizeData : [{ name: 'None', avgDelay: 0 }],
       typeData: typeData.length > 0 ? typeData : [{ name: 'None', avgDelay: 0 }],
       avgEfficiency,
-      avgAssigneeDelay
+      avgAssigneeDelay,
+      goLiveForecast
     };
   }, [projects, team, matrix]);
 
@@ -149,29 +178,37 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="flex items-center gap-3 mb-3">
-            <div className="p-2 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg text-emerald-600">
+            <div className={cn(
+              "p-2 rounded-lg",
+              analytics.avgEfficiency >= 1 ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600" : "bg-amber-100 dark:bg-amber-900/30 text-amber-600"
+            )}>
               <TrendingUp size={20} />
             </div>
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Efficiency Index</h3>
+            <h3 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest leading-tight">Efficiency Index</h3>
           </div>
           <div className="flex flex-col">
             <span className="text-xl font-black text-slate-900 dark:text-white">
               {analytics.avgEfficiency}x
             </span>
-            <span className="text-[10px] font-bold text-emerald-600 uppercase">Actual vs Standard</span>
+            <span className={cn(
+              "text-[10px] font-bold uppercase",
+              analytics.avgEfficiency >= 1 ? "text-emerald-600" : "text-amber-600"
+            )}>Actual vs Standard</span>
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm max-w-full overflow-hidden">
           <div className="flex items-center gap-3 mb-3">
             <div className="p-2 bg-rose-100 dark:bg-rose-900/30 rounded-lg text-rose-600">
               <AlertTriangle size={20} />
             </div>
-            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Worst Bottleneck</h3>
+            <h3 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest leading-tight">Worst Bottleneck</h3>
           </div>
           <div className="flex flex-col">
-            <span className="text-xl font-black text-slate-900 dark:text-white truncate">{analytics.bottleneckData[0]?.stage || 'None'}</span>
-            <span className="text-[10px] font-bold text-rose-500 uppercase">Avg Delay: {analytics.bottleneckData[0]?.avgDelay || 0} Weeks</span>
+            <span className="text-sm font-black text-slate-900 dark:text-white truncate" title={analytics.bottleneckData[0]?.stage}>
+              {analytics.bottleneckData[0]?.stage || 'None'}
+            </span>
+            <span className="text-[10px] font-bold text-rose-500 uppercase leading-none mt-1">Avg Delay: {analytics.bottleneckData[0]?.avgDelay || 0} Weeks</span>
           </div>
         </div>
 
@@ -228,18 +265,18 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
           </div>
           <div className="h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={analytics.bottleneckData} margin={{ bottom: 20 }}>
+              <BarChart data={analytics.bottleneckData} margin={{ bottom: 20, top: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.1} />
-                <XAxis dataKey="stage" fontSize={9} stroke="#94a3b8" axisLine={false} tickLine={false} interval={0} angle={-45} textAnchor="end" />
-                <YAxis fontSize={10} stroke="#94a3b8" axisLine={false} tickLine={false} label={{ value: 'Weeks', angle: -90, position: 'insideLeft', fontSize: 10 }} />
+                <XAxis dataKey="stage" fontSize={8} stroke="#94a3b8" axisLine={false} tickLine={false} interval={0} angle={-45} textAnchor="end" height={60} />
+                <YAxis fontSize={10} stroke="#94a3b8" axisLine={false} tickLine={false} />
                 <Tooltip 
                   cursor={{ fill: 'rgba(255,255,255,0.05)' }} 
                   contentStyle={{ backgroundColor: '#0f172a', border: 'none', borderRadius: '12px', fontSize: '10px' }}
                   itemStyle={{ fontSize: '10px' }}
                 />
-                <Legend iconType="circle" wrapperStyle={{ fontSize: '10px', paddingTop: '10px' }} />
-                <Bar name="Actual Duration" dataKey="avgDuration" fill="#0891b2" radius={[4, 4, 0, 0]} barSize={20} />
-                <Bar name="Standard Weeks" dataKey="standard" fill="#334155" radius={[4, 4, 0, 0]} barSize={20} />
+                <Legend verticalAlign="top" align="right" iconType="circle" wrapperStyle={{ fontSize: '10px', paddingBottom: '20px' }} />
+                <Bar name="Actual Duration" dataKey="avgDuration" fill="#0891b2" radius={[4, 4, 0, 0]} barSize={15} />
+                <Bar name="Standard Weeks" dataKey="standard" fill="#334155" radius={[4, 4, 0, 0]} barSize={15} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -287,14 +324,38 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Go-Live Forecast Timeline */}
+        <div className="lg:col-span-1 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col h-[400px]">
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-6 flex items-center gap-3">
+            <Clock size={18} className="text-emerald-500" />
+            Go-Live Forecast
+          </h3>
+          <div className="flex-1 overflow-y-auto customize-scrollbar space-y-3 pr-2">
+            {analytics.goLiveForecast.map((p, i) => (
+              <div key={p.id} className="relative pl-6 pb-4 border-l border-slate-100 dark:border-slate-800 last:pb-0">
+                <div className="absolute left-[-5px] top-1 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900 shadow-sm" />
+                <div className="flex justify-between items-start">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate max-w-[120px]">{p.name}</h4>
+                    <span className="text-[10px] text-slate-500 font-medium">Est. {p.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                  </div>
+                  <div className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[9px] font-black px-1.5 py-0.5 rounded">
+                    IN ~{p.weeks}W
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
         {/* Delay by Client Size */}
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm h-[400px]">
           <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-6 flex items-center gap-3">
             <Layout size={18} className="text-cyan-500" />
-            Client Size Bottlenecks
+            Delay Profile by Size
           </h3>
-          <div className="h-[250px]">
+          <div className="h-[280px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -308,12 +369,11 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
                   label={({ name, value }) => `${name}: ${value}w`}
                 >
                   {analytics.sizeData.map((_, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} stroke="rgba(255,255,255,0.1)" />
+                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                   ))}
                 </Pie>
                 <Tooltip 
                    contentStyle={{ backgroundColor: '#0f172a', border: 'none', borderRadius: '12px', fontSize: '10px' }}
-                   itemStyle={{ color: '#fff' }}
                 />
               </PieChart>
             </ResponsiveContainer>
@@ -321,22 +381,21 @@ export function Reports({ projects, team, matrix }: { projects: Project[], team:
         </div>
 
         {/* Delay by Integration Type */}
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm h-[400px]">
           <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-6 flex items-center gap-3">
             <Zap size={18} className="text-indigo-500" />
-            Complexity Analysis (Integration Type)
+            Integration Complexity
           </h3>
-          <div className="h-[250px]">
+          <div className="h-[280px]">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={analytics.typeData}>
+              <BarChart data={analytics.typeData} margin={{ left: -20 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.1} />
-                <XAxis dataKey="name" fontSize={9} axisLine={false} tickLine={false} stroke="#94a3b8" />
+                <XAxis dataKey="name" fontSize={8} axisLine={false} tickLine={false} stroke="#94a3b8" />
                 <YAxis fontSize={10} axisLine={false} tickLine={false} stroke="#94a3b8" />
                 <Tooltip 
                    contentStyle={{ backgroundColor: '#0f172a', border: 'none', borderRadius: '12px', fontSize: '10px' }}
-                   itemStyle={{ color: '#818cf8' }}
                 />
-                <Bar dataKey="avgDelay" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="avgDelay" fill="#6366f1" radius={[4, 4, 0, 0]} barSize={25} />
               </BarChart>
             </ResponsiveContainer>
           </div>
