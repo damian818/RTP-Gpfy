@@ -33,7 +33,7 @@ export function ForecastChart({
         <h3 className="text-base font-bold text-slate-800 dark:text-slate-300 uppercase tracking-widest">{chartData.length}-Week Capacity Projection</h3>
         {selectedWeekIndex !== undefined && (
           <div className="text-[10px] bg-cyan-500/10 text-cyan-500 px-2 py-1 rounded font-black tracking-widest uppercase animate-pulse">
-            Selected: {selectedWeekIndex === 0 ? 'Current Week' : `Week ${selectedWeekIndex}`} ({chartData[selectedWeekIndex]?.name})
+            Selected: {Number(selectedWeekIndex) === 0 ? 'Current Week' : `Week ${selectedWeekIndex}`} ({chartData[selectedWeekIndex]?.name})
           </div>
         )}
       </div>

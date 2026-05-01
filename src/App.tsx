@@ -536,10 +536,10 @@ export default function App() {
                     }
                   />
                   <KPICard 
-                    title={selectedWeekIndex === 0 ? "Current Workload" : `Week ${selectedWeekIndex} Workload`}
+                    title={Number(selectedWeekIndex) === 0 ? "Current Workload" : `Week ${selectedWeekIndex} Workload`}
                     icon={<Zap size={16} className="text-indigo-500" />}
                     value={selectedWeekMetrics.total + 'h'} 
-                    label={selectedWeekIndex === 0 ? "Total / Wk" : "Forecasted / Wk"} 
+                    label={Number(selectedWeekIndex) === 0 ? "Total / Wk" : "Forecasted / Wk"} 
                     drillDown={
                       <div className="space-y-4">
                         <div className="grid grid-cols-2 gap-2">
@@ -620,7 +620,7 @@ export default function App() {
                     title="Avg Utilization" 
                     icon={<Cpu size={16} className="text-emerald-500" />}
                     value={Math.round((selectedWeekMetrics.total / (team.length * maxCapacity)) * 100) + '%'} 
-                    label={selectedWeekIndex === 0 ? "Global" : `Week ${selectedWeekIndex} Global`} 
+                    label={Number(selectedWeekIndex) === 0 ? "Global" : `Week ${selectedWeekIndex} Global`} 
                     colorClass="text-emerald-600 dark:text-emerald-400"
                     drillDown={
                       <div className="space-y-1">

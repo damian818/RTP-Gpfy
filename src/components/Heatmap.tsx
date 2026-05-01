@@ -48,8 +48,8 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, 
                   <button onClick={handlePrev} disabled={selectedWeekIndex === 0} className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-transparent" title="Previous Week">
                     <ChevronLeft size={14} />
                   </button>
-                  <span className="w-24 text-center font-black text-cyan-600 dark:text-cyan-400">
-                    {selectedWeekIndex === 0 ? 'Current Week' : `Week ${selectedWeekIndex}`}
+                  <span className="w-24 text-center font-black text-cyan-600 dark:text-cyan-400 uppercase">
+                    {Number(selectedWeekIndex) === 0 ? 'Current Week' : `Week ${selectedWeekIndex}`}
                   </span>
                   <button onClick={handleNext} disabled={selectedWeekIndex === forecastWeeksCount} className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-transparent" title="Next Week">
                     <ChevronRight size={14} />
