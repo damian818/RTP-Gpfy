@@ -146,10 +146,16 @@ export default function App() {
   }, [team, user]);
 
   const isManager = useMemo(() => {
+    const isAdminRole = currentUserMember?.adminRole === 'System Manager';
+    const isDamian = user?.email?.toLowerCase() === 'damian@gappify.com';
+    
     // Bootstrap: The primary user email is granted Manager status to prevent lockouts
     // Added Supervisor Mode toggle for testing purposes for this specific user
-    const baseRole = currentUserMember?.adminRole === 'System Manager' || user?.email?.toLowerCase() === 'damian@gappify.com';
-    return baseRole && isSupervisorMode;
+    if (isDamian) {
+      return isSupervisorMode;
+    }
+    
+    return isAdminRole;
   }, [currentUserMember, user?.email, isSupervisorMode]);
 
   const activeProjects = useMemo(() => {
@@ -609,14 +615,13 @@ export default function App() {
                   <input type="checkbox" checked={!includeInactive} onChange={e => setIncludeInactive(!e.target.checked)} className="accent-cyan-600 w-4 h-4" /> Active Only
                 </label>
                 {currentUserMember && (
-                  <label className={`flex items-center gap-2 cursor-pointer text-sm font-bold border-l border-slate-200 dark:border-slate-700 pl-3 ${!isManager ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                  <label className="flex items-center gap-2 cursor-pointer text-sm font-bold border-l border-slate-200 dark:border-slate-700 pl-3">
                     <input 
                       type="checkbox" 
-                      checked={!isManager ? true : filterMyProjects} 
-                      onChange={e => isManager && setFilterMyProjects(e.target.checked)} 
-                      disabled={!isManager}
-                      className="accent-cyan-600 w-4 h-4 cursor-pointer disabled:cursor-not-allowed" 
-                    /> My Projects
+                      checked={filterMyProjects} 
+                      onChange={e => setFilterMyProjects(e.target.checked)} 
+                      className="accent-cyan-600 w-4 h-4 cursor-pointer" 
+                    /> {isManager ? 'Filter My Projects' : 'Show My Projects Only'}
                   </label>
                 )}
               </div>
