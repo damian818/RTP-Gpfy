@@ -142,20 +142,24 @@ export default function App() {
   // Derived state
   const currentUserMember = useMemo(() => {
     if (!user?.email) return null;
-    return team.find(t => t.email?.toLowerCase() === user.email?.toLowerCase());
+    const userEmail = user.email.trim().toLowerCase();
+    return team.find(t => t.email?.trim().toLowerCase() === userEmail);
   }, [team, user]);
 
   const isManager = useMemo(() => {
-    const isAdminRole = currentUserMember?.adminRole === 'System Manager';
-    const isDamian = user?.email?.toLowerCase() === 'damian@gappify.com';
+    if (!user?.email) return false;
+    const email = user.email.trim().toLowerCase();
     
     // Bootstrap: The primary user email is granted Manager status to prevent lockouts
-    // Added Supervisor Mode toggle for testing purposes for this specific user
-    if (isDamian) {
+    if (email === 'damian@gappify.com') {
       return isSupervisorMode;
     }
     
-    return isAdminRole;
+    // Broaden role check to be case-insensitive and match likely manual entries
+    // Added trim() to ensure whitespace doesn't break access
+    const role = currentUserMember?.adminRole?.trim().toLowerCase();
+    const managerVariants = ['system manager', 'admin', 'administrator', 'manager', 'sys manager', 'supervisor'];
+    return managerVariants.some(v => role === v) || role?.includes('manager') || role?.includes('admin');
   }, [currentUserMember, user?.email, isSupervisorMode]);
 
   const activeProjects = useMemo(() => {
@@ -165,11 +169,15 @@ export default function App() {
       filtered = filtered.filter(p => !p.isChurned && !p.isCompleted && !p.isOnHold);
     }
     
-    if (filterMyProjects && currentUserMember) {
-      filtered = filtered.filter(p => p.pmId === currentUserMember.id || p.faId === currentUserMember.id);
-    }
     return filtered;
-  }, [projects, includeInactive, filterMyProjects, currentUserMember]);
+  }, [projects, includeInactive]);
+
+  const viewProjects = useMemo(() => {
+    if (filterMyProjects && currentUserMember) {
+      return activeProjects.filter(p => p.pmId === currentUserMember.id || p.faId === currentUserMember.id);
+    }
+    return activeProjects;
+  }, [activeProjects, filterMyProjects, currentUserMember]);
 
   const forecasts = useMemo(() => {
     // Only forecast for active team members who have PM or FA roles assigned
@@ -178,6 +186,9 @@ export default function App() {
     if (!showRolePM && !showRoleFA) filteredTeam = [];
     else if (!showRolePM) filteredTeam = activeTeam.filter(m => m.roles.includes('FA'));
     else if (!showRoleFA) filteredTeam = activeTeam.filter(m => m.roles.includes('PM'));
+    
+    // Forecast should always use global activeProjects to maintain team dependency data,
+    // but the displayed set should react to filters if appropriate.
     return generateTeamForecasts(filteredTeam, activeProjects, matrix, maxCapacity, new Date(), forecastWeeks);
   }, [team, activeProjects, matrix, maxCapacity, forecastWeeks, showRolePM, showRoleFA]);
 
@@ -667,7 +678,7 @@ export default function App() {
                   <KPICard 
                     title="Portfolio" 
                     icon={<TableProperties size={16} className="text-cyan-500" />}
-                    value={activeProjects.length} 
+                    value={viewProjects.length} 
                     label="Projects" 
                     drillDown={
                       <DrillDownList 
@@ -706,7 +717,7 @@ export default function App() {
                     title="Delayed" 
                     icon={<Clock size={16} className="text-rose-500 animate-pulse" />}
                     value={(() => {
-                      return activeProjects.filter(p => {
+                      return viewProjects.filter(p => {
                         const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
                         const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
                         const avgWeeks = stageStd?.avgDurationWeeks || 0;
@@ -716,7 +727,7 @@ export default function App() {
                       }).length;
                     })()} 
                     label="Active Issues"
-                    colorClass={activeProjects.some(p => {
+                    colorClass={viewProjects.some(p => {
                       const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
                       const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
                       const avgWeeks = stageStd?.avgDurationWeeks || 0;
@@ -862,7 +873,7 @@ export default function App() {
               <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-1">Project Roster</h2>
                 <ProjectManager 
-                  projects={projects} 
+                  projects={viewProjects} 
                   teamMembers={team} 
                   forecasts={forecasts} 
                   onUpdateProjects={handleUpdateProjectsWithHistory} 

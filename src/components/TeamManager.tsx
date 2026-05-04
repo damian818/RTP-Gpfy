@@ -174,8 +174,8 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           headers.forEach((h, idx) => {
             const val = vals[idx];
             if (!val) return;
-            if (h === 'name') member.name = val;
-            if (h === 'email') member.email = val;
+            if (h === 'name') member.name = val.trim();
+            if (h === 'email') member.email = val.trim();
             if (h === 'role') {
               if (val.toUpperCase().includes('PM')) member.roles.push('PM');
               if (val.toUpperCase().includes('FA')) member.roles.push('FA');
