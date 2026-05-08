@@ -461,16 +461,34 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         
         let targetStage: StageName = p.stage;
         let preCompleteStage = p.preCompleteStage;
+        
+        let history = p.history ? [...p.history] : [];
+        const now = new Date().toISOString();
 
         if (isCompleting) {
           preCompleteStage = p.stage;
           targetStage = 'Done' as any;
+          
+          // Close current stage in history
+          const lastHistoryIdx = history.findIndex(h => h.stage === p.stage && !h.completedAt);
+          if (lastHistoryIdx > -1) {
+            history = history.map((h, i) => i === lastHistoryIdx ? { ...h, completedAt: now } : h);
+          } else {
+            // If not found (maybe initial load), add it closed
+            history = [...history, { stage: p.stage, startedAt: p.stageStartDate, completedAt: now }];
+          }
+          
+          // Add 'Done' stage and mark it completed for final completion date Reference
+          history = [...history, { stage: 'Done', startedAt: now, completedAt: now }];
         } else {
           if (p.preCompleteStage && p.preCompleteStage !== 'Done') {
             targetStage = p.preCompleteStage;
           } else {
             targetStage = 'Initial' as any;
           }
+          
+          // Add newly resumed stage to history
+          history = [...history, { stage: targetStage, startedAt: now }];
         }
 
         return { 
@@ -480,7 +498,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           isOnHold: false, // Can't be completed and on hold
           preCompleteStage,
           stage: targetStage,
-          stageStartDate: new Date().toISOString()
+          stageStartDate: now,
+          history
         };
       }
       return p;
@@ -1122,7 +1141,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                 return (
                                   <>
                                     {filteredStandards.map((mStd, mIdx) => {
-                                      const historyEntry = (p.history || []).find(h => h.stage === mStd.stageName);
+                                      const matchingHistory = (p.history || []).filter(h => h.stage === mStd.stageName);
+                                      const historyEntry = matchingHistory[matchingHistory.length - 1];
                                       const isActive = p.stage === mStd.stageName;
                                       const isFuture = currentStageIdx !== -1 && allStandards.findIndex(s => s.stageName === mStd.stageName) > currentStageIdx;
                                       const isPast = currentStageIdx !== -1 && allStandards.findIndex(s => s.stageName === mStd.stageName) < currentStageIdx;
@@ -1205,10 +1225,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                       );
                                     })}
                                     <tr className="border-t-2 border-slate-100 dark:border-slate-800 font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/40">
-                                      <td className="py-3 pr-4 px-2 tracking-tight uppercase text-[10px]">PROJECT COMPLETION Est.</td>
+                                      <td className="py-3 pr-4 px-2 tracking-tight uppercase text-[10px]">{p.isCompleted ? 'PROJECT COMPLETED' : 'PROJECT COMPLETION Est.'}</td>
                                       <td colSpan={2}></td>
-                                      <td className="py-3 px-4 font-mono text-cyan-600 dark:text-cyan-400">
-                                        {runningEndDate && isValid(runningEndDate) ? format(runningEndDate, 'MMM d, yyyy') : 'TBD'}
+                                      <td className={cn("py-3 px-4 font-mono", p.isCompleted ? "text-emerald-600 dark:text-emerald-500" : "text-cyan-600 dark:text-cyan-400")}>
+                                        {p.isCompleted && p.history?.filter(h => h.stage === 'Done').pop()?.completedAt
+                                          ? format(new Date(p.history.filter(h => h.stage === 'Done').pop()!.completedAt as string), 'MMM d, yyyy')
+                                          : (runningEndDate && isValid(runningEndDate) ? format(runningEndDate, 'MMM d, yyyy') : 'TBD')}
                                       </td>
                                       <td className="py-3 pl-4 text-right font-mono">{projectTotalWeeks} weeks</td>
                                       <td className="py-3 pl-4 text-right font-mono text-cyan-600 dark:text-cyan-400 tracking-tighter uppercase text-[10px]">Total Lifecycle</td>
