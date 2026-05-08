@@ -152,13 +152,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     const uniqueMatrixStages = Array.from(new Set(matrixStages));
     
     // Supplement with system stages and actual project stages
-    // We keep 'Initial' as it's a common starting active stage, 
-    // but exclude terminal/system-handled stages from the filter list
-    const systemStagesToExclude = ['On Hold', 'Done', 'Churned'];
+    // We keep 'Initial' as it's a common starting active stage
     const projectStages = projects.map(p => (p.stage || '').trim());
     
-    const allStages = Array.from(new Set([...uniqueMatrixStages, 'Initial', ...projectStages]))
-      .filter(s => s !== '' && !systemStagesToExclude.includes(s));
+    const allStages = Array.from(new Set([...uniqueMatrixStages, 'Initial', 'On Hold', 'Done', 'Churned', ...projectStages]))
+      .filter(s => s !== '');
 
     // Sort: Matrix order first, then others alphabetically
     return allStages.sort((a, b) => {
@@ -194,17 +192,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         const preChurnStage = (p.preChurnStage || '').trim();
         const targetStage = filterStage.trim();
         
-        // If viewing churned, we allow matching either the current 'Churned' stage OR the stage it was in before churning
-        let matchesStage = filterStage === 'All Stages' || currentStage === targetStage;
-        if (showChurned && !matchesStage) {
-          matchesStage = preChurnStage === targetStage;
-        }
-        if (showOnHold && !matchesStage) {
-          matchesStage = (p.preHoldStage || '').trim() === targetStage;
-        }
-        if (showCompleted && !matchesStage) {
-          matchesStage = (p.preCompleteStage || '').trim() === targetStage;
-        }
+        // Match the current stage or pre-churn stage (if we are looking at inactive projects)
+        const matchesStage = filterStage === 'All Stages' || currentStage === targetStage || preChurnStage === targetStage || (p.preHoldStage || '').trim() === targetStage || (p.preCompleteStage || '').trim() === targetStage;
 
         const matchesSize = filterSize === 'All Sizes' || p.clientSize === filterSize;
         const matchesPM = filterPM === 'All PMs' || p.pmId === filterPM;
@@ -214,13 +203,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         if (filterDelay === 'Delayed') matchesDelay = p.calculatedDelay > 0 && p.stage !== 'Done' && p.stage !== 'On Hold';
         if (filterDelay === 'On Track') matchesDelay = p.calculatedDelay <= 0 || p.stage === 'Done' || p.stage === 'On Hold';
         
-        const matchesChurn = showChurned ? p.isChurned === true : p.isChurned !== true;
-        const matchesCompleted = showCompleted ? p.isCompleted === true : p.isCompleted !== true;
-        const matchesOnHold = showOnHold ? p.isOnHold === true : p.isOnHold !== true;
-        
-        const matchesMyOnly = filterMyOnly && currentMemberId ? (p.pmId === currentMemberId || p.faId === currentMemberId) : true;
-        
-        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay && matchesChurn && matchesCompleted && matchesOnHold && matchesMyOnly;
+        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay;
       })
       .sort((a, b) => {
         let valA: any = a[sortField as keyof Project] || '';
@@ -244,7 +227,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
         return 0;
       });
-  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, showChurned, showCompleted, showOnHold, filterMyOnly, currentMemberId, sortField, sortDirection, teamMembers, matrix]);
+  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, sortField, sortDirection, teamMembers, matrix]);
 
   const toggleSort = (field: keyof Project | 'pmName' | 'faName' | 'delay') => {
     if (sortField === field) {
@@ -461,8 +444,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                const d = new Date(val);
                if (isValid(d)) proj.stageStartDate = d.toISOString();
             } else if (h.includes('risk level') || h === 'risk') {
-               if (['Low', 'Medium', 'High'].includes(val)) {
-                  proj.riskLevel = val as import('../types').RiskLevel;
+               const riskMap: Record<string, import('../types').RiskLevel> = {
+                  'Low': 'Low', 'Medium': 'Medium', 'High': 'High', 'N/A': 'N/A', 'n/a': 'N/A', 'none': 'N/A'
+               };
+               if (riskMap[val]) {
+                  proj.riskLevel = riskMap[val];
                }
             } else if (h.includes('description of status') || h.includes('situation')) {
                proj.currentSituation = val;
@@ -730,74 +716,6 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             <option value="All FAs">All FAs</option>
             {teamMembers.filter(t => t.roles.includes('FA')).map(tm => <option key={tm.id} value={tm.id}>{tm.name}</option>)}
           </select>
-          <button 
-            onClick={() => {
-              setShowChurned(!showChurned);
-              if (!showChurned) {
-                setShowCompleted(false);
-                setShowOnHold(false);
-              }
-            }}
-            className={cn(
-              "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
-              showChurned 
-                ? "bg-amber-100 dark:bg-amber-900/30 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-400" 
-                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
-            )}
-          >
-            <ZapOff size={14} />
-            {showChurned ? 'Show Active Only' : 'Show Churned'}
-          </button>
-          <button 
-            onClick={() => {
-              setShowCompleted(!showCompleted);
-              if (!showCompleted) {
-                setShowChurned(false);
-                setShowOnHold(false);
-              }
-            }}
-            className={cn(
-              "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
-              showCompleted 
-                ? "bg-emerald-100 dark:bg-emerald-900/30 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-400" 
-                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
-            )}
-          >
-            <CheckCircle2 size={14} />
-            {showCompleted ? 'Show Active Only' : 'Show Completed'}
-          </button>
-          <button 
-            onClick={() => {
-              setShowOnHold(!showOnHold);
-              if (!showOnHold) {
-                setShowChurned(false);
-                setShowCompleted(false);
-              }
-            }}
-            className={cn(
-              "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
-              showOnHold 
-                ? "bg-blue-100 dark:bg-blue-900/30 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-400" 
-                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
-            )}
-          >
-            <PauseCircle size={14} />
-            {showOnHold ? 'Show Active Only' : 'Show On Hold'}
-          </button>
-          {currentMemberId && (
-            <button 
-              onClick={() => setFilterMyOnly(!filterMyOnly)}
-              className={cn(
-                "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
-                filterMyOnly 
-                  ? "bg-cyan-100 dark:bg-cyan-900/30 border-cyan-300 dark:border-cyan-700 text-cyan-700 dark:text-cyan-400" 
-                  : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
-              )}
-            >
-              <Users size={14} />
-              {filterMyOnly ? 'Show All Projects' : 'My Projects'}
-            </button>
-          )}
         </div>
       </div>
 
@@ -1111,12 +1029,14 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                           "w-full border border-slate-200 dark:border-transparent rounded px-1.5 py-0.5 outline-none text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed",
                           (!p.riskLevel || p.riskLevel === 'Low') && "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 dark:hover:border-slate-700",
                           p.riskLevel === 'Medium' && "bg-yellow-50 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 dark:hover:border-slate-700",
-                          p.riskLevel === 'High' && "bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400 dark:hover:border-slate-700"
+                          p.riskLevel === 'High' && "bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400 dark:hover:border-slate-700",
+                          p.riskLevel === 'N/A' && "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-slate-700"
                         )}
                       >
                         <option value="Low">Low</option>
                         <option value="Medium">Medium</option>
                         <option value="High">High</option>
+                        <option value="N/A">N/A</option>
                       </select>
                     </td>
                     <td className="p-1 px-2">
@@ -1473,7 +1393,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                       "px-3 py-1.5 rounded font-bold text-sm",
                       pendingRiskLevel === 'Low' && "bg-emerald-100 text-emerald-700",
                       pendingRiskLevel === 'Medium' && "bg-amber-100 text-amber-700",
-                      pendingRiskLevel === 'High' && "bg-rose-100 text-rose-700"
+                      pendingRiskLevel === 'High' && "bg-rose-100 text-rose-700",
+                      pendingRiskLevel === 'N/A' && "bg-slate-100 text-slate-600"
                     )}>
                       {pendingRiskLevel}
                     </div>

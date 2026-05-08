@@ -599,56 +599,59 @@ export default function App() {
         </header>
 
         {/* Top bar for configuration */}
-        {activeTab === 'dashboard' && (
-          <div className="bg-white/50 dark:bg-slate-950/50 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-6 py-4 shrink-0 flex flex-wrap gap-4 items-center justify-between sticky top-0 z-30">
-            <div className="flex items-center gap-4 flex-wrap">
-              <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-lg shadow-sm">
-                <label className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold">Forecast:</label>
-                <input type="range" min="5" max="52" value={forecastWeeks} onChange={e => setForecastWeeks(Number(e.target.value))} className="w-20 accent-cyan-500" />
-                <span className="text-cyan-700 dark:text-cyan-400 text-sm font-mono font-bold w-6">{forecastWeeks}w</span>
-              </div>
-              <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-lg shadow-sm">
-                <label className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold">Max Cap:</label>
-                <input type="number" value={maxCapacity} onChange={e => setMaxCapacity(Number(e.target.value))} className="w-12 bg-transparent text-cyan-700 dark:text-cyan-400 text-sm font-mono font-bold outline-none text-right" />
-              </div>
-              <div className="flex items-center gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-1.5 rounded-lg shadow-sm">
-                <label className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold border-r border-slate-200 dark:border-slate-700 pr-3 mr-1">Roles:</label>
-                <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
-                  <input type="checkbox" checked={showRolePM} onChange={e => setShowRolePM(e.target.checked)} className="accent-cyan-600 w-4 h-4" /> PM
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
-                  <input type="checkbox" checked={showRoleFA} onChange={e => setShowRoleFA(e.target.checked)} className="accent-cyan-600 w-4 h-4" /> FA
-                </label>
-              </div>
-              <div className="flex items-center gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-1.5 rounded-lg shadow-sm">
-                <label className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold border-r border-slate-200 dark:border-slate-700 pr-3 mr-1">Project Status:</label>
-                <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
-                  <input type="checkbox" checked={!includeInactive} onChange={e => setIncludeInactive(!e.target.checked)} className="accent-cyan-600 w-4 h-4" /> Active Only
-                </label>
-                {currentUserMember && (
-                  <label className="flex items-center gap-2 cursor-pointer text-sm font-bold border-l border-slate-200 dark:border-slate-700 pl-3">
-                    <input 
-                      type="checkbox" 
-                      checked={filterMyProjects} 
-                      onChange={e => setFilterMyProjects(e.target.checked)} 
-                      className="accent-cyan-600 w-4 h-4 cursor-pointer" 
-                    /> {isManager ? 'Filter My Projects' : 'Show My Projects Only'}
-                  </label>
-                )}
-              </div>
-            </div>
-            
-            <div className="flex items-center gap-4">
-              <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm ml-auto">
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest flex items-center gap-1.5"><Settings2 size={14}/> Sandbox Mode</span>
-                <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
-                  <input type="checkbox" checked={sandboxMode} onChange={() => setSandboxMode(!sandboxMode)} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: sandboxMode ? '0%' : '50%' }}/>
-                  <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
-                </div>
+        <div className="bg-white/50 dark:bg-slate-950/50 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-6 py-4 shrink-0 flex flex-wrap gap-4 items-center justify-between sticky top-0 z-30">
+          <div className="flex items-center gap-4 flex-wrap">
+            <div className="flex items-center gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-1.5 rounded-lg shadow-sm">
+              <label className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold border-r border-slate-200 dark:border-slate-700 pr-3 mr-1">Project Status:</label>
+              <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
+                <input type="checkbox" checked={!includeInactive} onChange={e => setIncludeInactive(!e.target.checked)} className="accent-cyan-600 w-4 h-4" /> Active Only
               </label>
+              {currentUserMember && (
+                <label className="flex items-center gap-2 cursor-pointer text-sm font-bold border-l border-slate-200 dark:border-slate-700 pl-3">
+                  <input 
+                    type="checkbox" 
+                    checked={filterMyProjects} 
+                    onChange={e => setFilterMyProjects(e.target.checked)} 
+                    className="accent-cyan-600 w-4 h-4 cursor-pointer" 
+                  /> {isManager ? 'Filter My Projects' : 'Show My Projects Only'}
+                </label>
+              )}
             </div>
+
+            {activeTab === 'dashboard' && (
+              <>
+                <div className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-lg shadow-sm">
+                  <label className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold">Forecast:</label>
+                  <input type="range" min="5" max="52" value={forecastWeeks} onChange={e => setForecastWeeks(Number(e.target.value))} className="w-20 accent-cyan-500" />
+                  <span className="text-cyan-700 dark:text-cyan-400 text-sm font-mono font-bold w-6">{forecastWeeks}w</span>
+                </div>
+                <div className="flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-lg shadow-sm">
+                  <label className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold">Max Cap:</label>
+                  <input type="number" value={maxCapacity} onChange={e => setMaxCapacity(Number(e.target.value))} className="w-12 bg-transparent text-cyan-700 dark:text-cyan-400 text-sm font-mono font-bold outline-none text-right" />
+                </div>
+                <div className="flex items-center gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-1.5 rounded-lg shadow-sm">
+                  <label className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-widest font-bold border-r border-slate-200 dark:border-slate-700 pr-3 mr-1">Roles:</label>
+                  <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
+                    <input type="checkbox" checked={showRolePM} onChange={e => setShowRolePM(e.target.checked)} className="accent-cyan-600 w-4 h-4" /> PM
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer text-sm font-bold text-slate-700 dark:text-slate-300">
+                    <input type="checkbox" checked={showRoleFA} onChange={e => setShowRoleFA(e.target.checked)} className="accent-cyan-600 w-4 h-4" /> FA
+                  </label>
+                </div>
+              </>
+            )}
           </div>
-        )}
+          
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm ml-auto">
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest flex items-center gap-1.5"><Settings2 size={14}/> Sandbox Mode</span>
+              <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
+                <input type="checkbox" checked={sandboxMode} onChange={() => setSandboxMode(!sandboxMode)} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: sandboxMode ? '0%' : '50%' }}/>
+                <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
+              </div>
+            </label>
+          </div>
+        </div>
 
         {/* Scrollable Main Area */}
         <main className="flex-1 overflow-y-auto p-4 lg:p-6 relative">

@@ -33,7 +33,7 @@ export interface AssignmentChange {
   updatedBy: string; // User email or "System"
 }
 
-export type RiskLevel = 'Low' | 'Medium' | 'High';
+export type RiskLevel = 'Low' | 'Medium' | 'High' | 'N/A';
 
 export interface ProjectLogEntry {
   type: 'RiskLevel' | 'CurrentSituation';
