@@ -5,7 +5,7 @@ import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, Chev
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
-export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history, currentMemberId, isManager = false }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[], currentMemberId?: string, isManager?: boolean }) {
+export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history, currentMemberId, isManager = false, globalIncludeInactive = true, globalFilterMyProjects = false }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[], currentMemberId?: string, isManager?: boolean, globalIncludeInactive?: boolean, globalFilterMyProjects?: boolean }) {
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
 
   // Sync with props when coming from API
@@ -155,6 +155,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     // We keep 'Initial' as it's a common starting active stage
     const projectStages = projects.map(p => (p.stage || '').trim());
     
+    // We include all stages, even terminal ones, so the user can filter by them directly from the dropdown
     const allStages = Array.from(new Set([...uniqueMatrixStages, 'Initial', 'On Hold', 'Done', 'Churned', ...projectStages]))
       .filter(s => s !== '');
 
@@ -192,8 +193,17 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         const preChurnStage = (p.preChurnStage || '').trim();
         const targetStage = filterStage.trim();
         
-        // Match the current stage or pre-churn stage (if we are looking at inactive projects)
-        const matchesStage = filterStage === 'All Stages' || currentStage === targetStage || preChurnStage === targetStage || (p.preHoldStage || '').trim() === targetStage || (p.preCompleteStage || '').trim() === targetStage;
+        // If viewing churned, we allow matching either the current 'Churned' stage OR the stage it was in before churning
+        let matchesStage = filterStage === 'All Stages' || currentStage === targetStage;
+        if (showChurned && !matchesStage) {
+          matchesStage = preChurnStage === targetStage;
+        }
+        if (showOnHold && !matchesStage) {
+          matchesStage = (p.preHoldStage || '').trim() === targetStage;
+        }
+        if (showCompleted && !matchesStage) {
+          matchesStage = (p.preCompleteStage || '').trim() === targetStage;
+        }
 
         const matchesSize = filterSize === 'All Sizes' || p.clientSize === filterSize;
         const matchesPM = filterPM === 'All PMs' || p.pmId === filterPM;
@@ -203,7 +213,19 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         if (filterDelay === 'Delayed') matchesDelay = p.calculatedDelay > 0 && p.stage !== 'Done' && p.stage !== 'On Hold';
         if (filterDelay === 'On Track') matchesDelay = p.calculatedDelay <= 0 || p.stage === 'Done' || p.stage === 'On Hold';
         
-        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay;
+        const excludeChurned = !showChurned && !globalIncludeInactive;
+        const matchesChurn = showChurned ? p.isChurned === true : (excludeChurned ? p.isChurned !== true : true);
+        
+        const excludeCompleted = !showCompleted && !globalIncludeInactive;
+        const matchesCompleted = showCompleted ? p.isCompleted === true : (excludeCompleted ? p.isCompleted !== true : true);
+        
+        const excludeOnHold = !showOnHold && !globalIncludeInactive;
+        const matchesOnHold = showOnHold ? p.isOnHold === true : (excludeOnHold ? p.isOnHold !== true : true);
+        
+        const effectiveFilterMyOnly = filterMyOnly || globalFilterMyProjects;
+        const matchesMyOnly = effectiveFilterMyOnly && currentMemberId ? (p.pmId === currentMemberId || p.faId === currentMemberId) : true;
+        
+        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay && matchesChurn && matchesCompleted && matchesOnHold && matchesMyOnly;
       })
       .sort((a, b) => {
         let valA: any = a[sortField as keyof Project] || '';
@@ -227,7 +249,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
         return 0;
       });
-  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, sortField, sortDirection, teamMembers, matrix]);
+  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, showChurned, showCompleted, showOnHold, filterMyOnly, currentMemberId, sortField, sortDirection, teamMembers, matrix, globalIncludeInactive, globalFilterMyProjects]);
 
   const toggleSort = (field: keyof Project | 'pmName' | 'faName' | 'delay') => {
     if (sortField === field) {
@@ -716,6 +738,74 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             <option value="All FAs">All FAs</option>
             {teamMembers.filter(t => t.roles.includes('FA')).map(tm => <option key={tm.id} value={tm.id}>{tm.name}</option>)}
           </select>
+          <button 
+            onClick={() => {
+              setShowChurned(!showChurned);
+              if (!showChurned) {
+                setShowCompleted(false);
+                setShowOnHold(false);
+              }
+            }}
+            className={cn(
+              "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
+              showChurned 
+                ? "bg-amber-100 dark:bg-amber-900/30 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-400" 
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
+            )}
+          >
+            <ZapOff size={14} />
+            {showChurned ? 'Show Active Only' : 'Show Churned'}
+          </button>
+          <button 
+            onClick={() => {
+              setShowCompleted(!showCompleted);
+              if (!showCompleted) {
+                setShowChurned(false);
+                setShowOnHold(false);
+              }
+            }}
+            className={cn(
+              "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
+              showCompleted 
+                ? "bg-emerald-100 dark:bg-emerald-900/30 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-400" 
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
+            )}
+          >
+            <CheckCircle2 size={14} />
+            {showCompleted ? 'Show Active Only' : 'Show Completed'}
+          </button>
+          <button 
+            onClick={() => {
+              setShowOnHold(!showOnHold);
+              if (!showOnHold) {
+                setShowChurned(false);
+                setShowCompleted(false);
+              }
+            }}
+            className={cn(
+              "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
+              showOnHold 
+                ? "bg-blue-100 dark:bg-blue-900/30 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-400" 
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
+            )}
+          >
+            <PauseCircle size={14} />
+            {showOnHold ? 'Show Active Only' : 'Show On Hold'}
+          </button>
+          {currentMemberId && (
+            <button 
+              onClick={() => setFilterMyOnly(!filterMyOnly)}
+              className={cn(
+                "flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all",
+                filterMyOnly 
+                  ? "bg-cyan-100 dark:bg-cyan-900/30 border-cyan-300 dark:border-cyan-700 text-cyan-700 dark:text-cyan-400" 
+                  : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
+              )}
+            >
+              <Users size={14} />
+              {filterMyOnly ? 'Show All Projects' : 'My Projects'}
+            </button>
+          )}
         </div>
       </div>
 

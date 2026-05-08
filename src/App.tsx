@@ -876,7 +876,7 @@ export default function App() {
               <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-1">Project Roster</h2>
                 <ProjectManager 
-                  projects={viewProjects} 
+                  projects={projects} 
                   teamMembers={team} 
                   forecasts={forecasts} 
                   onUpdateProjects={handleUpdateProjectsWithHistory} 
@@ -885,6 +885,8 @@ export default function App() {
                   history={history}
                   currentMemberId={currentUserMember?.id}
                   isManager={isManager}
+                  globalIncludeInactive={includeInactive}
+                  globalFilterMyProjects={filterMyProjects}
                 />
               </div>
             )}
