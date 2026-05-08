@@ -894,7 +894,17 @@ export default function App() {
             {activeTab === 'reports' && (
               <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-1">Performance Intelligence</h2>
-                <Reports projects={projects} team={team} matrix={matrix} />
+                <Reports 
+                  projects={projects.filter(p => {
+                    const isActive = p.isChurned !== true && p.isCompleted !== true && p.isOnHold !== true;
+                    if (!includeInactive && !isActive) return false;
+                    const matchesMyOnly = filterMyProjects && currentUserMember ? (p.pmId === currentUserMember.id || p.faId === currentUserMember.id) : true;
+                    if (!matchesMyOnly) return false;
+                    return true;
+                  })} 
+                  team={team} 
+                  matrix={matrix} 
+                />
               </div>
             )}
 

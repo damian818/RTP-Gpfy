@@ -60,6 +60,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [filterPM, setFilterPM] = useState<string>('All PMs');
   const [filterFA, setFilterFA] = useState<string>('All FAs');
   const [filterDelay, setFilterDelay] = useState<string>('All Statuses');
+  const [filterRisk, setFilterRisk] = useState<string>('All Risks');
   const [showChurned, setShowChurned] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const [showOnHold, setShowOnHold] = useState(false);
@@ -225,7 +226,9 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         const effectiveFilterMyOnly = filterMyOnly || globalFilterMyProjects;
         const matchesMyOnly = effectiveFilterMyOnly && currentMemberId ? (p.pmId === currentMemberId || p.faId === currentMemberId) : true;
         
-        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay && matchesChurn && matchesCompleted && matchesOnHold && matchesMyOnly;
+        const matchesRisk = filterRisk === 'All Risks' || p.riskLevel === filterRisk || (!p.riskLevel && filterRisk === 'N/A');
+
+        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay && matchesChurn && matchesCompleted && matchesOnHold && matchesMyOnly && matchesRisk;
       })
       .sort((a, b) => {
         let valA: any = a[sortField as keyof Project] || '';
@@ -243,13 +246,17 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         } else if (sortField === 'delay') {
           valA = a.calculatedDelay;
           valB = b.calculatedDelay;
+        } else if (sortField === 'riskLevel') {
+          const riskWeight = (r: any) => r === 'High' ? 4 : r === 'Medium' ? 3 : r === 'Low' ? 2 : 1;
+          valA = riskWeight(a.riskLevel);
+          valB = riskWeight(b.riskLevel);
         }
 
         if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
         if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
         return 0;
       });
-  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, showChurned, showCompleted, showOnHold, filterMyOnly, currentMemberId, sortField, sortDirection, teamMembers, matrix, globalIncludeInactive, globalFilterMyProjects]);
+  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, filterRisk, showChurned, showCompleted, showOnHold, filterMyOnly, currentMemberId, sortField, sortDirection, teamMembers, matrix, globalIncludeInactive, globalFilterMyProjects]);
 
   const toggleSort = (field: keyof Project | 'pmName' | 'faName' | 'delay') => {
     if (sortField === field) {
@@ -729,6 +736,13 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             <option>All Statuses</option>
             <option>Delayed</option>
             <option>On Track</option>
+          </select>
+          <select value={filterRisk} onChange={e => setFilterRisk(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none">
+            <option>All Risks</option>
+            <option>High</option>
+            <option>Medium</option>
+            <option>Low</option>
+            <option>N/A</option>
           </select>
           <select value={filterPM} onChange={e => setFilterPM(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none">
             <option value="All PMs">All PMs</option>
