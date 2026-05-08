@@ -77,6 +77,68 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [isSavingLocal, setIsSavingLocal] = useState(false);
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
 
+  // Risk Level Change Modal State
+  const [riskModalProject, setRiskModalProject] = useState<Project | null>(null);
+  const [pendingRiskLevel, setPendingRiskLevel] = useState<import('../types').RiskLevel | null>(null);
+  const [riskChangeReason, setRiskChangeReason] = useState('');
+
+  const handleRiskChangeIntended = (projectId: string, newRisk: import('../types').RiskLevel) => {
+    const proj = localProjects.find(p => p.id === projectId);
+    if (proj && proj.riskLevel !== newRisk) {
+      setRiskModalProject(proj);
+      setPendingRiskLevel(newRisk);
+      setRiskChangeReason('');
+    }
+  };
+
+  const commitRiskChange = () => {
+    if (riskModalProject && pendingRiskLevel !== null) {
+      setLocalProjects(prev => prev.map(p => {
+        if (p.id === riskModalProject.id) {
+          const logs = [...(p.logs || [])];
+          logs.push({
+            type: 'RiskLevel',
+            oldValue: p.riskLevel || 'None',
+            newValue: pendingRiskLevel,
+            reason: riskChangeReason || 'No reason provided',
+            updatedAt: new Date().toISOString(),
+            updatedBy: currentMemberId || 'User'
+          });
+          return { ...p, riskLevel: pendingRiskLevel, logs };
+        }
+        return p;
+      }));
+    }
+    setRiskModalProject(null);
+    setPendingRiskLevel(null);
+  };
+
+  const cancelRiskChange = () => {
+    setRiskModalProject(null);
+    setPendingRiskLevel(null);
+  };
+
+  const handleCurrentSituationBlur = (projectId: string, oldVal: string | undefined, newVal: string) => {
+    const cleanOld = oldVal || '';
+    const cleanNew = newVal.trim();
+    if (cleanOld !== cleanNew) {
+      setLocalProjects(prev => prev.map(p => {
+        if (p.id === projectId) {
+          const logs = [...(p.logs || [])];
+          logs.push({
+            type: 'CurrentSituation',
+            oldValue: cleanOld || 'None',
+            newValue: cleanNew,
+            updatedAt: new Date().toISOString(),
+            updatedBy: currentMemberId || 'User'
+          });
+          return { ...p, currentSituation: cleanNew, logs };
+        }
+        return p;
+      }));
+    }
+  };
+
   const toggleExpand = (id: string) => {
     const next = new Set(expandedProjects);
     if (next.has(id)) next.delete(id);
@@ -385,13 +447,25 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                proj.name = val;
             } else if (h.includes('size')) {
                if (SIZES.includes(val as any)) proj.clientSize = val;
-            } else if (h === 'stage') {
-               if (STAGES.includes(val as any)) proj.stage = val;
+            } else if (h === 'stage' || h === 'status') {
+               const stageVal = val === 'Canceled' ? 'Churned' : val;
+               if (STAGES.includes(stageVal as any) || stageVal === 'Churned' || stageVal === 'Done' || stageVal === 'On Hold') {
+                 proj.stage = stageVal;
+                 if (stageVal === 'Churned') proj.isChurned = true;
+                 if (stageVal === 'Done') proj.isCompleted = true;
+                 if (stageVal === 'On Hold') proj.isOnHold = true;
+               }
             } else if (h.includes('integration') || h.includes('type')) {
                if (TYPES.includes(val as any)) proj.integrationType = val;
             } else if (h.includes('date') || h.includes('start')) {
                const d = new Date(val);
                if (isValid(d)) proj.stageStartDate = d.toISOString();
+            } else if (h.includes('risk level') || h === 'risk') {
+               if (['Low', 'Medium', 'High'].includes(val)) {
+                  proj.riskLevel = val as import('../types').RiskLevel;
+               }
+            } else if (h.includes('description of status') || h.includes('situation')) {
+               proj.currentSituation = val;
             }
           });
 
@@ -887,6 +961,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                   Integration Type {sortField === 'integrationType' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
+              <th className="p-2 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('riskLevel' as any)}>
+                <div className="flex items-center gap-1">
+                  Risk {sortField === 'riskLevel' as any && (sortDirection === 'asc' ? '↑' : '↓')}
+                </div>
+              </th>
+              <th className="p-2">Current Situation</th>
               <th className="p-2 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('stageStartDate')}>
                 <div className="flex items-center gap-1">
                   Start Date {sortField === 'stageStartDate' && (sortDirection === 'asc' ? '↑' : '↓')}
@@ -903,7 +983,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           <tbody className="divide-y divide-slate-200 dark:divide-slate-800/50 text-slate-800 dark:text-slate-100">
             {filteredAndSortedProjects.length === 0 ? (
               <tr>
-                <td colSpan={10} className="p-8 text-center text-slate-400 italic bg-white dark:bg-slate-900 flex flex-col items-center gap-2">
+                <td colSpan={11} className="p-8 text-center text-slate-400 italic bg-white dark:bg-slate-900 flex flex-col items-center gap-2">
                   <Search size={32} className="opacity-20 mb-2" />
                   No projects match your current filters.
                 </td>
@@ -1021,6 +1101,33 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                       >
                         {TYPES.map(s => <option key={s} value={s}>{s}</option>)}
                       </select>
+                    </td>
+                    <td className="p-1 px-2">
+                      <select 
+                        value={p.riskLevel || 'Low'} 
+                        onChange={e => handleRiskChangeIntended(p.id, e.target.value as import('../types').RiskLevel)} 
+                        disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                        className={cn(
+                          "w-full border border-slate-200 dark:border-transparent rounded px-1.5 py-0.5 outline-none text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed",
+                          (!p.riskLevel || p.riskLevel === 'Low') && "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 dark:hover:border-slate-700",
+                          p.riskLevel === 'Medium' && "bg-yellow-50 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 dark:hover:border-slate-700",
+                          p.riskLevel === 'High' && "bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400 dark:hover:border-slate-700"
+                        )}
+                      >
+                        <option value="Low">Low</option>
+                        <option value="Medium">Medium</option>
+                        <option value="High">High</option>
+                      </select>
+                    </td>
+                    <td className="p-1 px-2">
+                      <input 
+                        type="text" 
+                        defaultValue={p.currentSituation || ''} 
+                        onBlur={e => handleCurrentSituationBlur(p.id, p.currentSituation, e.target.value)} 
+                        disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                        placeholder="Current Situation..."
+                        className="w-full min-w-[120px] bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                      />
                     </td>
                     <td className="p-1 px-2">
                       <div className="flex flex-col">
@@ -1246,7 +1353,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                               <Users size={16} />
                               <h4 className="text-xs font-bold uppercase tracking-widest">Assignment Audit Trail</h4>
                             </div>
-                            <div className="max-h-48 overflow-y-auto space-y-2 pr-2">
+                            <div className="max-h-48 overflow-y-auto space-y-2 pr-2 mb-6">
                               {history.filter(h => h.projectId === p.id).length === 0 ? (
                                 <p className="text-[10px] text-slate-400 italic">No assignment changes recorded yet.</p>
                               ) : (
@@ -1283,6 +1390,46 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                 })
                               )}
                             </div>
+
+                            <div className="flex items-center gap-2 mb-3 text-slate-600 dark:text-slate-400">
+                              <AlertCircle size={16} />
+                              <h4 className="text-xs font-bold uppercase tracking-widest">Project Info Log</h4>
+                            </div>
+                            <div className="max-h-48 overflow-y-auto space-y-2 pr-2">
+                              {!(p.logs && p.logs.length > 0) ? (
+                                <p className="text-[10px] text-slate-400 italic">No project info changes logged yet.</p>
+                              ) : (
+                                [...p.logs].reverse().map((logItem, idx) => (
+                                  <div key={idx} className="text-[10px] bg-slate-50 dark:bg-slate-800/40 p-2 rounded flex flex-col gap-1 border border-slate-100 dark:border-slate-800">
+                                    <div className="flex justify-between items-start">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className={cn(
+                                          "font-bold text-slate-500 uppercase px-1.5 py-0.5 bg-slate-200 dark:bg-slate-700 rounded-sm",
+                                          logItem.type === 'RiskLevel' && "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+                                        )}>
+                                          {logItem.type === 'RiskLevel' ? 'Risk Level' : 'Current Situation'}
+                                        </span>
+                                      </div>
+                                      <div className="text-right">
+                                        <div className="text-slate-400">{format(new Date(logItem.updatedAt), 'MMM d, h:mm a')}</div>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-start flex-col gap-1">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="text-slate-500 dark:text-slate-400 line-through decoration-slate-300 dark:decoration-slate-700">{logItem.oldValue || 'None'}</span>
+                                        <ChevronRight size={10} className="text-cyan-500" />
+                                        <span className="text-slate-900 dark:text-white font-bold">{logItem.newValue || 'None'}</span>
+                                      </div>
+                                      {logItem.reason && (
+                                        <div className="text-slate-600 dark:text-slate-300 italic mt-1 pb-1 border-t border-slate-200 dark:border-slate-700 w-full pt-1">
+                                          "{logItem.reason}"
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -1294,6 +1441,75 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           </tbody>
         </table>
       </div>
+
+      <AnimatePresence>
+        {riskModalProject && pendingRiskLevel && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md border border-slate-200 dark:border-slate-800 overflow-hidden"
+            >
+              <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/40">
+                <h3 className="font-bold text-slate-800 dark:text-slate-200">Change Risk Level</h3>
+                <button onClick={cancelRiskChange} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">✕</button>
+              </div>
+              <div className="p-6 space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Project</label>
+                  <div className="text-sm font-medium">{riskModalProject.name}</div>
+                </div>
+                <div className="flex gap-4">
+                  <div className="flex-1">
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">From</label>
+                    <div className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 rounded font-bold text-sm">
+                      {riskModalProject.riskLevel || 'Low'}
+                    </div>
+                  </div>
+                  <div className="flex-1">
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">To</label>
+                    <div className={cn(
+                      "px-3 py-1.5 rounded font-bold text-sm",
+                      pendingRiskLevel === 'Low' && "bg-emerald-100 text-emerald-700",
+                      pendingRiskLevel === 'Medium' && "bg-amber-100 text-amber-700",
+                      pendingRiskLevel === 'High' && "bg-rose-100 text-rose-700"
+                    )}>
+                      {pendingRiskLevel}
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Reason for Change</label>
+                  <textarea
+                    autoFocus
+                    value={riskChangeReason}
+                    onChange={e => setRiskChangeReason(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-3 text-sm focus:border-cyan-500 outline-none"
+                    rows={3}
+                    placeholder="Briefly explain why the risk level is changing..."
+                  />
+                </div>
+              </div>
+              <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3 bg-slate-50 dark:bg-slate-800/40">
+                <button
+                  onClick={cancelRiskChange}
+                  className="px-4 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={commitRiskChange}
+                  disabled={!riskChangeReason.trim()}
+                  className="px-4 py-2 text-sm font-bold bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg transition-colors shadow-sm shadow-cyan-600/20 disabled:opacity-50"
+                >
+                  Confirm Change
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

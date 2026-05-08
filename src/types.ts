@@ -33,6 +33,17 @@ export interface AssignmentChange {
   updatedBy: string; // User email or "System"
 }
 
+export type RiskLevel = 'Low' | 'Medium' | 'High';
+
+export interface ProjectLogEntry {
+  type: 'RiskLevel' | 'CurrentSituation';
+  oldValue: string;
+  newValue: string;
+  reason?: string;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -42,6 +53,9 @@ export interface Project {
   stage: StageName;
   stageStartDate: string; // ISO string
   integrationType: IntegrationType;
+  riskLevel?: RiskLevel;
+  currentSituation?: string;
+  logs?: ProjectLogEntry[];
   isChurned?: boolean;
   isCompleted?: boolean;
   isOnHold?: boolean;
