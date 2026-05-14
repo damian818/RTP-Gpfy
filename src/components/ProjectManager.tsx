@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard, AssignmentChange } from '../types';
-import { format, parseISO, isValid, addWeeks, differenceInWeeks } from 'date-fns';
-import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle } from 'lucide-react';
+import { format, parseISO, isValid, addWeeks, differenceInWeeks, differenceInDays } from 'date-fns';
+import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -1030,13 +1030,32 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
               const suggestedFA = getSuggestedMember(p, 'FA');
               const isExpanded = expandedProjects.has(p.id);
 
+              let lastUpdateDate = startDate;
+              if (p.logs && p.logs.length > 0) {
+                const latestLog = p.logs.reduce((latest, log) => {
+                  const logDate = new Date(log.updatedAt);
+                  return logDate > latest ? logDate : latest;
+                }, new Date(0));
+                if (latestLog > (lastUpdateDate || new Date(0))) {
+                  lastUpdateDate = latestLog;
+                }
+              }
+              const daysSinceLastUpdate = lastUpdateDate && isValid(lastUpdateDate) ? differenceInDays(new Date(), lastUpdateDate) : 0;
+              const isStale = daysSinceLastUpdate >= 7 && p.stage !== 'Done' && p.stage !== 'On Hold' && p.isChurned !== true && p.isCompleted !== true && p.isOnHold !== true;
+
               return (
                 <React.Fragment key={p.id}>
                   <tr className={cn(
                     "hover:bg-slate-50 dark:hover:bg-slate-800/40 bg-white dark:bg-slate-900/10 transition-colors",
-                    isDelayed && "bg-rose-50/50 dark:bg-rose-500/5 group"
+                    isDelayed && "bg-rose-50/50 dark:bg-rose-500/5 group",
+                    (isStale && !isDelayed) && "bg-amber-50/30 dark:bg-amber-500/5"
                   )}>
-                    <td className="p-1 px-2 border-l-4 border-l-transparent">
+                    <td className="p-1 px-2 border-l-4 border-l-transparent relative">
+                      {isStale && (
+                        <div className="absolute left-0 top-1/2 -translate-y-1/2 flex h-full w-1 overflow-hidden" title={`No updates in ${daysSinceLastUpdate} days`}>
+                          <div className="w-full bg-amber-400"></div>
+                        </div>
+                      )}
                       <div className="flex items-center gap-1.5">
                         <button onClick={() => toggleExpand(p.id)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
                           {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -1048,6 +1067,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                           disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
                           className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-medium text-xs shadow-sm disabled:cursor-not-allowed" 
                         />
+                        {isStale && (
+                          <span title={`Stale: No updates in ${daysSinceLastUpdate} days`} className="shrink-0 flex items-center">
+                            <BellRing size={14} className="text-amber-500" />
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="p-1 px-2">
