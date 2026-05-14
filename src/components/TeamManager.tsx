@@ -258,7 +258,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       client_id: googleClientId,
       redirect_uri: redirectUri,
       response_type: 'code',
-      scope: 'https://www.googleapis.com/auth/chat.memberships.readonly',
+      scope: 'https://www.googleapis.com/auth/chat.memberships.readonly https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email',
       access_type: 'offline',
       prompt: 'consent'
     });
@@ -728,7 +728,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                   <ul className="list-disc pl-4 space-y-1">
                     <li>Create OAuth 2.0 Credentials in GCP Console.</li>
                     <li>Add <strong>{window.location.origin}/oauth-callback.html</strong> to Authorized redirect URIs.</li>
-                    <li>Add <strong>https://www.googleapis.com/auth/chat.memberships.readonly</strong> to Scopes.</li>
+                    <li>Add <strong>https://www.googleapis.com/auth/chat.memberships.readonly</strong>, <strong>https://www.googleapis.com/auth/userinfo.profile</strong>, and <strong>https://www.googleapis.com/auth/userinfo.email</strong> to Scopes.</li>
                     <li className="mt-2 text-red-600 dark:text-red-400 font-bold">Important: You MUST configure the "Google Chat API" in GCP Console by filling out the "Configuration" tab (App name, Avatar URL, etc.). Set "Interactive features" to OFF if not building a bot. Google requires this for ANY Chat API access.</li>
                   </ul>
                 </div>
