@@ -80,6 +80,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [isSavingLocal, setIsSavingLocal] = useState(false);
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
+  const [notifyingProjectId, setNotifyingProjectId] = useState<string | null>(null);
 
   // Risk Level Change Modal State
   const [riskModalProject, setRiskModalProject] = useState<Project | null>(null);
@@ -206,6 +207,36 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       setGChatStatus('error');
     } finally {
       setIsSendingGChat(false);
+    }
+  };
+
+  const handleNotifyProject = async (p: Project) => {
+    if (!gChatWebhookUrl || notifyingProjectId) return;
+    setNotifyingProjectId(p.id);
+    try {
+      const pmObj = teamMembers.find(t => t.id === p.pmId);
+      const faObj = teamMembers.find(t => t.id === p.faId);
+      
+      const pmTag = pmObj?.gChatUserId ? `<users/${pmObj.gChatUserId}>` : (pmObj?.name || 'PM');
+      const faTag = faObj?.gChatUserId ? `<users/${faObj.gChatUserId}>` : (faObj?.name || 'FA');
+      
+      const text = `*Project Update Request*\nAttention ${pmTag} & ${faTag}: Please provide an update for project *${p.name}*.\nStage: _${p.stage}_\n<${window.location.origin}|View in Resource Manager>`;
+
+      const response = await fetch(gChatWebhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+
+      if (!response.ok) throw new Error('Failed to send notification');
+      
+      // Show ephemeral success if needed, but the UI change is enough for now
+    } catch (error) {
+      console.error('Individual notification error:', error);
+      setError('Failed to send individual notification. Check webhook configuration.');
+      setTimeout(() => setError(null), 3000);
+    } finally {
+      setNotifyingProjectId(null);
     }
   };
 
@@ -1136,11 +1167,27 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                           disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
                           className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-medium text-xs shadow-sm disabled:cursor-not-allowed" 
                         />
-                        {isStale && (
-                          <span title={`Stale: No updates in ${daysSinceLastUpdate} days`} className="shrink-0 flex items-center">
-                            <BellRing size={14} className="text-amber-500" />
-                          </span>
-                        )}
+                        <button 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleNotifyProject(p);
+                          }}
+                          disabled={!gChatWebhookUrl || notifyingProjectId === p.id}
+                          title={isStale ? `Stale: No updates in ${daysSinceLastUpdate} days. Click to notify assigned members.` : "Send status update nudge to assigned members."}
+                          className={cn(
+                            "shrink-0 flex items-center p-1 rounded transition-all",
+                            isStale 
+                              ? "text-amber-500 hover:bg-amber-100 dark:hover:bg-amber-900/30" 
+                              : "text-slate-300 dark:text-slate-600 hover:text-cyan-500 hover:bg-cyan-50 dark:hover:bg-cyan-900/20",
+                            (!gChatWebhookUrl || notifyingProjectId === p.id) && "opacity-50 cursor-not-allowed"
+                          )}
+                        >
+                          {notifyingProjectId === p.id ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <BellRing size={14} className={cn(isStale && "animate-bounce")} />
+                          )}
+                        </button>
                       </div>
                     </td>
                     <td className="p-1 px-2">

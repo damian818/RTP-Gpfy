@@ -271,22 +271,6 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           }
         });
 
-        // Pass 2: Exact Name
-        allMemberships.forEach((m: any) => {
-          const numericId = m.member?.name?.replace('users/', '');
-          if (m.member?.type !== 'HUMAN' || usedChatIds.has(numericId)) return;
-          
-          const dName = (m.member.displayName || '').toLowerCase().trim();
-          if (!dName) return;
-
-          const teamMember = workingTeam.find(tm => (tm.name || '').toLowerCase().trim() === dName && !tm.gChatUserId);
-          if (teamMember) {
-            teamMember.gChatUserId = numericId;
-            updatedCount++;
-            usedChatIds.add(numericId);
-          }
-        });
-
         setLocalTeam(workingTeam);
         
         if (updatedCount > 0) {
