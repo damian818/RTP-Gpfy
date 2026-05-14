@@ -123,7 +123,7 @@ export default function App() {
   const [filterMyProjects, setFilterMyProjects] = useState(false);
 
   // User Settings
-  const [userSettings, setUserSettings] = useState<UserSettings>({
+  const DEFAULT_SETTINGS: UserSettings = {
     defaultActiveOnly: true,
     defaultMyProjectsOnly: false,
     theme: 'system',
@@ -136,7 +136,9 @@ export default function App() {
     massiveNudgeTemplate: '🗓️ *Daily Project Health Check*\n\nWe found *{{StaleCount}}* projects that haven\'t received an update in more than {{StaleDays}} days. \n\n{{StaleList}}\n\n🚀 _"Clear communication is the bridge between confusion and clarity."_\n\n🔗 <{{AppURL}}|View all projects>',
     victoryTemplate: '🎉 *VICTORY:* {{ProjectName}} is Complete! 🏆\n\nHuge congrats to the project team: {{AssignedPM}} & {{AssignedFA}}! \n\n*Project Stats:* \n⏱️ Duration: {{Duration}}\n📍 Final Stage: {{Stage}}\n\n✨ *AI Journey Retrospective:* \n{{AIMagic}}\n\nGreat job everyone! 🎊',
     churnTemplate: '📉 *Project Update:* {{ProjectName}} (Churned)\n\nProject *{{ProjectName}}* has been marked as churned. We want to acknowledge the dedicated efforts of {{AssignedPM}} and {{AssignedFA}} throughout this project.\n\n🔍 *AI Retrospective:* \n{{AIMagic}}\n\nLet\'s take these learnings forward to our next mission. 💪'
-  });
+  };
+
+  const [userSettings, setUserSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   
   // Filters
   const [showRolePM, setShowRolePM] = useState(true);
@@ -376,14 +378,23 @@ export default function App() {
   }, [user?.email]);
 
   const applySettings = (parsed: UserSettings) => {
-    setUserSettings(parsed);
-    setIncludeInactive(!parsed.defaultActiveOnly);
-    setFilterMyProjects(parsed.defaultMyProjectsOnly);
-    setForecastWeeks(parsed.forecastWeeks || 5);
-    setMaxCapacity(parsed.maxCapacity || 35);
-    setSandboxMode(parsed.sandboxMode || false);
-    if (parsed.theme === 'dark') setIsDarkMode(true);
-    else if (parsed.theme === 'light') setIsDarkMode(false);
+    // Merge with defaults to ensure new fields are populated for existing users
+    const merged = { ...DEFAULT_SETTINGS, ...parsed };
+    
+    // Explicitly fallback if fields are empty strings (which might happen if "saved" while playing around)
+    if (!merged.nudgeTemplate) merged.nudgeTemplate = DEFAULT_SETTINGS.nudgeTemplate;
+    if (!merged.massiveNudgeTemplate) merged.massiveNudgeTemplate = DEFAULT_SETTINGS.massiveNudgeTemplate;
+    if (!merged.victoryTemplate) merged.victoryTemplate = DEFAULT_SETTINGS.victoryTemplate;
+    if (!merged.churnTemplate) merged.churnTemplate = DEFAULT_SETTINGS.churnTemplate;
+
+    setUserSettings(merged);
+    setIncludeInactive(!merged.defaultActiveOnly);
+    setFilterMyProjects(merged.defaultMyProjectsOnly);
+    setForecastWeeks(merged.forecastWeeks || 5);
+    setMaxCapacity(merged.maxCapacity || 35);
+    setSandboxMode(merged.sandboxMode || false);
+    if (merged.theme === 'dark') setIsDarkMode(true);
+    else if (merged.theme === 'light') setIsDarkMode(false);
   };
 
   // Auto-save logic (Debounced)
