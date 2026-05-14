@@ -104,17 +104,47 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
   const [isSyncingGChat, setIsSyncingGChat] = useState(false);
 
   const handleUpdateGChatIds = async () => {
+    const token = window.prompt("Please enter your Google Workspace OAuth Bearer Token to access the Google Chat API. This requires the 'chat.users.readonly' scope:");
+    if (!token) return;
+
     setIsSyncingGChat(true);
-    // Simulate API call to Google Workspace/Chat directory
-    setTimeout(() => {
-      setLocalTeam(prev => prev.map(member => {
-        if (member.email && !member.gChatUserId) {
-          return { ...member, gChatUserId: member.email };
+    let updatedCount = 0;
+    
+    const updatedTeam = await Promise.all(localTeam.map(async (member) => {
+      if (member.email && (!member.gChatUserId || member.gChatUserId === member.email)) {
+        try {
+          const response = await fetch(`https://chat.googleapis.com/v1/users/${member.email}`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Accept': 'application/json'
+            }
+          });
+          
+          if (response.ok) {
+            const data = await response.json();
+            if (data.name) {
+              const numericId = data.name.replace('users/', '');
+              updatedCount++;
+              return { ...member, gChatUserId: numericId };
+            }
+          } else {
+            console.warn(`Failed to fetch ID for ${member.email}: ${response.statusText}`);
+          }
+        } catch (error) {
+          console.error(`Error fetching ID for ${member.email}:`, error);
         }
-        return member;
-      }));
-      setIsSyncingGChat(false);
-    }, 1500);
+      }
+      return member;
+    }));
+
+    setLocalTeam(updatedTeam);
+    setIsSyncingGChat(false);
+    
+    if (updatedCount > 0) {
+      alert(`Successfully synced ${updatedCount} Google Chat User ID(s). Make sure to click 'Save Changes' to persist the data.`);
+    } else {
+      alert(`No new Google Chat User IDs were synced. They might already be up-to-date or the API request failed.`);
+    }
   };
 
   const downloadTemplate = () => {
