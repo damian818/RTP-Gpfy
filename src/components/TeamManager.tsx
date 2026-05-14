@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { TeamMember, Role, AdminRole } from '../types';
-import { Plus, Trash2, Save, AlertCircle, Loader2, Search, Upload, Download, ShieldCheck, User } from 'lucide-react';
+import { Plus, Trash2, Save, AlertCircle, Loader2, Search, Upload, Download, ShieldCheck, User, Users } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -86,7 +86,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       id: `u${Math.random().toString(36).substr(2, 9)}`,
       name: newMemberName.trim(),
       email: newMemberEmail.trim(),
-      gChatUserId: newMemberGChatUserId.trim(),
+      gChatUserId: newMemberGChatUserId.trim() || newMemberEmail.trim(), // Auto-fill with email if empty
       roles: newMemberRoles,
       adminRole: newMemberAdminRole,
       isActive: true
@@ -99,6 +99,22 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
     setNewMemberAdminRole('System User');
     setIsAddModalOpen(false);
     if (error) setError(null);
+  };
+
+  const [isSyncingGChat, setIsSyncingGChat] = useState(false);
+
+  const handleUpdateGChatIds = async () => {
+    setIsSyncingGChat(true);
+    // Simulate API call to Google Workspace/Chat directory
+    setTimeout(() => {
+      setLocalTeam(prev => prev.map(member => {
+        if (member.email && !member.gChatUserId) {
+          return { ...member, gChatUserId: member.email };
+        }
+        return member;
+      }));
+      setIsSyncingGChat(false);
+    }, 1500);
   };
 
   const downloadTemplate = () => {
@@ -243,6 +259,17 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                 <Download size={14} />
               </button>
             </div>
+            <button 
+              onClick={handleUpdateGChatIds}
+              disabled={isSyncingGChat}
+              className="flex items-center gap-1 text-xs bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 rounded-lg font-bold shadow-sm hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-all disabled:opacity-50"
+            >
+              {isSyncingGChat ? (
+                <><Loader2 size={14} className="animate-spin" /> Syncing IDs...</>
+              ) : (
+                <><Users size={14} /> Update GChat IDs</>
+              )}
+            </button>
             <div className="flex items-center gap-2 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
               {isSaving ? (
                 <div className="flex items-center gap-1.5 text-cyan-600 dark:text-cyan-400 font-bold text-xs">
