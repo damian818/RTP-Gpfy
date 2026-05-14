@@ -577,10 +577,9 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                     <input 
                       type="text" 
                       value={newMemberGChatUserId}
-                      onChange={e => setNewMemberGChatUserId(e.target.value)}
-                      placeholder="e.g. 1234567890"
-                      onKeyDown={e => e.key === 'Enter' && handleAddMember()}
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white"
+                      readOnly
+                      placeholder="Synced automatically via GChat"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none opacity-70 cursor-not-allowed text-slate-900 dark:text-white"
                     />
                   </div>
                   
@@ -687,7 +686,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                   <input type="email" value={t.email || ''} onChange={e => handleUpdate(t.id, 'email', e.target.value)} placeholder="Email..." className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200" />
                 </td>
                 <td className="p-2">
-                  <input type="text" value={t.gChatUserId || ''} onChange={e => handleUpdate(t.id, 'gChatUserId', e.target.value)} placeholder="ID..." className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200 font-mono text-xs" />
+                  <input type="text" value={t.gChatUserId || ''} readOnly placeholder="ID..." className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-transparent opacity-70 cursor-not-allowed rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200 font-mono text-xs" />
                 </td>
                 <td className="p-2">
                   <div className="flex gap-4">

@@ -130,7 +130,12 @@ export default function App() {
     forecastWeeks: 5,
     maxCapacity: 35,
     sandboxMode: false,
-    gChatWebhookUrl: ''
+    gChatWebhookUrl: '',
+    staleDays: 7,
+    nudgeTemplate: '*Project Update Request*\nAttention {{AssignedPM}} & {{AssignedFA}}: Please provide an update for project *{{ProjectName}}*.\nStage: _{{Stage}}_\n<{{AppURL}}|View in Resource Manager>',
+    massiveNudgeTemplate: '*Daily Project Summary*\nThere are {{StaleCount}} stale projects that haven\'t been updated in {{StaleDays}}+ days:\n\n{{StaleList}}\n\n<{{AppURL}}|View in App>',
+    victoryTemplate: '*Project Victory!* 🏆\nCongratulations to the team on completing *{{ProjectName}}*!\nTeam: {{AssignedPM}} & {{AssignedFA}}.\nDuration: {{Duration}}\n\n*AI Journey Summary:* {{AIMagic}}',
+    churnTemplate: '*Project Update (Churn)* 📉\nProject *{{ProjectName}}* has churned. We acknowledge the hard work of {{AssignedPM}} & {{AssignedFA}}.\n\n*AI Journey Summary:* {{AIMagic}}'
   });
   
   // Filters
@@ -888,7 +893,7 @@ export default function App() {
                   isManager={isManager}
                   globalIncludeInactive={includeInactive}
                   globalFilterMyProjects={filterMyProjects}
-                  gChatWebhookUrl={userSettings.gChatWebhookUrl}
+                  userSettings={userSettings}
                 />
               </div>
             )}
@@ -1016,11 +1021,68 @@ export default function App() {
                       </div>
 
                       <div className="flex flex-col gap-2">
+                        <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Stale Project Threshold (Days)</label>
+                        <p className="text-xs text-slate-500 mb-2">Projects that haven't been updated in this many days will be flagged for follow-up.</p>
+                        <div className="flex items-center gap-4">
+                          <input type="number" min="1" max="90" value={userSettings.staleDays || 7} onChange={e => {
+                            const val = Number(e.target.value);
+                            const newSettings = { ...userSettings, staleDays: val };
+                            setUserSettings(newSettings);
+                          }} className="w-full max-w-[120px] bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 outline-none focus:border-cyan-500 font-mono text-slate-900 dark:text-slate-100" />
+                          <span className="text-sm text-slate-500">days</span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-2">
                         <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Google Chat Webhook URL</label>
                         <p className="text-xs text-slate-500 mb-2">Used for sending updates on stale active projects directly to your Google Chat space.</p>
                         <input type="text" placeholder="https://chat.googleapis.com/v1/spaces/..." value={userSettings.gChatWebhookUrl || ''} onChange={e => {
                           setUserSettings({ ...userSettings, gChatWebhookUrl: e.target.value });
                         }} className="w-full max-w-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 outline-none focus:border-emerald-500 font-mono text-[10px] text-slate-900 dark:text-slate-100" />
+                      </div>
+
+                      <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                        <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Notification Templates</h4>
+                        <p className="text-[10px] text-slate-400">Available variables: <code className="text-cyan-500">{"{{AssignedPM}}"}</code>, <code className="text-cyan-500">{"{{AssignedFA}}"}</code>, <code className="text-cyan-500">{"{{ProjectName}}"}</code>, <code className="text-cyan-500">{"{{Stage}}"}</code>, <code className="text-cyan-500">{"{{Duration}}"}</code>, <code className="text-cyan-500">{"{{AppURL}}"}</code>, <code className="text-cyan-500">{"{{AIMagic}}"}</code>, <code className="text-cyan-500">{"{{StaleCount}}"}</code>, <code className="text-cyan-500">{"{{StaleDays}}"}</code>, <code className="text-cyan-500">{"{{StaleList}}"}</code></p>
+                        
+                        <div className="grid grid-cols-1 gap-4">
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight">Individual Nudge</label>
+                            <textarea 
+                              rows={3}
+                              value={userSettings.nudgeTemplate}
+                              onChange={e => setUserSettings({ ...userSettings, nudgeTemplate: e.target.value })}
+                              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono outline-none focus:border-cyan-500"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight">Daily Summary (Massive Nudge)</label>
+                            <textarea 
+                              rows={3}
+                              value={userSettings.massiveNudgeTemplate}
+                              onChange={e => setUserSettings({ ...userSettings, massiveNudgeTemplate: e.target.value })}
+                              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono outline-none focus:border-cyan-500"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight">Project Victory (Completed)</label>
+                            <textarea 
+                              rows={4}
+                              value={userSettings.victoryTemplate}
+                              onChange={e => setUserSettings({ ...userSettings, victoryTemplate: e.target.value })}
+                              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono outline-none focus:border-cyan-500"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight">Churn Alert</label>
+                            <textarea 
+                              rows={4}
+                              value={userSettings.churnTemplate}
+                              onChange={e => setUserSettings({ ...userSettings, churnTemplate: e.target.value })}
+                              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-mono outline-none focus:border-cyan-500"
+                            />
+                          </div>
+                        </div>
                       </div>
                     </>
                   )}

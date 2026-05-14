@@ -1,11 +1,12 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard, AssignmentChange } from '../types';
+import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard, AssignmentChange, UserSettings } from '../types';
 import { format, parseISO, isValid, addWeeks, differenceInWeeks, differenceInDays } from 'date-fns';
-import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing, MessageSquare } from 'lucide-react';
+import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing, MessageSquare, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
+import { generateProjectSummary } from '../services/geminiService';
 
-export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history, currentMemberId, isManager = false, globalIncludeInactive = true, globalFilterMyProjects = false, gChatWebhookUrl }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[], currentMemberId?: string, isManager?: boolean, globalIncludeInactive?: boolean, globalFilterMyProjects?: boolean, gChatWebhookUrl?: string }) {
+export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history, currentMemberId, isManager = false, globalIncludeInactive = true, globalFilterMyProjects = false, gChatWebhookUrl, userSettings }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[], currentMemberId?: string, isManager?: boolean, globalIncludeInactive?: boolean, globalFilterMyProjects?: boolean, gChatWebhookUrl?: string, userSettings: UserSettings }) {
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
 
   // Sync with props when coming from API
@@ -151,6 +152,27 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     setExpandedProjects(next);
   };
 
+  const replaceVariables = (template: string, p: Project, aiMagic?: string) => {
+    const pmObj = teamMembers.find(t => t.id === p.pmId);
+    const faObj = teamMembers.find(t => t.id === p.faId);
+    
+    const pmTag = pmObj?.gChatUserId ? `<users/${pmObj.gChatUserId}>` : (pmObj?.name || 'PM');
+    const faTag = faObj?.gChatUserId ? `<users/${faObj.gChatUserId}>` : (faObj?.name || 'FA');
+    
+    // Duration
+    const startDate = p.stageStartDate ? new Date(p.stageStartDate) : null;
+    const durationWeeks = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
+
+    return template
+      .replace(/{{ProjectName}}/g, p.name)
+      .replace(/{{AssignedPM}}/g, pmTag)
+      .replace(/{{AssignedFA}}/g, faTag)
+      .replace(/{{Stage}}/g, p.stage)
+      .replace(/{{Duration}}/g, `${durationWeeks} weeks`)
+      .replace(/{{AIMagic}}/g, aiMagic || 'AI summary unavailable')
+      .replace(/{{AppURL}}/g, window.location.origin);
+  };
+
   const sendGChat = async () => {
     if (!gChatWebhookUrl || !gChatWebhookUrl.trim()) return;
     setIsSendingGChat(true);
@@ -171,31 +193,36 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           }
         }
         const daysSinceLastUpdate = lastUpdateDate && isValid(lastUpdateDate) ? differenceInDays(new Date(), lastUpdateDate) : 0;
-        return daysSinceLastUpdate >= 7;
+        return daysSinceLastUpdate >= (userSettings.staleDays || 7);
       });
 
       if (staleProjects.length === 0) {
-        throw new Error('No stale projects found'); // Or just send message saying "All projects are up to date!"
+        throw new Error('No stale projects found'); 
       }
 
-      const text = `*Daily Project Summary*\nThere are ${staleProjects.length} stale projects that haven't been updated in 7+ days:\n\n${staleProjects.map(p => {
+      const template = userSettings.massiveNudgeTemplate || "*Daily Project Summary*\nThere are {{StaleCount}} stale projects that haven't been updated in {{StaleDays}}+ days:\n\n{{StaleList}}\n\n<{{AppURL}}|View in App>";
+
+      const staleList = staleProjects.map(p => {
         const pmObj = teamMembers.find(t => t.id === p.pmId);
         const faObj = teamMembers.find(t => t.id === p.faId);
         const pm = pmObj ? (pmObj.gChatUserId ? `<users/${pmObj.gChatUserId}>` : pmObj.name) : 'Needs assignment';
         const fa = faObj ? (faObj.gChatUserId ? `<users/${faObj.gChatUserId}>` : faObj.name) : 'Needs assignment';
         return `• *${p.name}* (${pm} / ${fa})\n  Stage: _${p.stage}_`;
-      }).join('\n\n')}\n\n<https://rtp-gpfy.vercel.app/|View in App>`;
+      }).join('\n\n');
 
-      // G Chat incoming webhook expects { text: "..." }
+      const text = template
+        .replace(/{{StaleCount}}/g, staleProjects.length.toString())
+        .replace(/{{StaleDays}}/g, (userSettings.staleDays || 7).toString())
+        .replace(/{{StaleList}}/g, staleList)
+        .replace(/{{AppURL}}/g, window.location.origin);
+
       const response = await fetch(gChatWebhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to send to G Chat');
-      }
+      if (!response.ok) throw new Error('Failed to send to G Chat');
 
       setGChatStatus('success');
       setTimeout(() => {
@@ -214,13 +241,10 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     if (!gChatWebhookUrl || notifyingProjectId) return;
     setNotifyingProjectId(p.id);
     try {
-      const pmObj = teamMembers.find(t => t.id === p.pmId);
-      const faObj = teamMembers.find(t => t.id === p.faId);
+      const defaultTemplate = "*Project Update Request*\nAttention {{AssignedPM}} & {{AssignedFA}}: Please provide an update for project *{{ProjectName}}*.\nStage: _{{Stage}}_\n<{{AppURL}}|View in Resource Manager>";
+      const template = userSettings.nudgeTemplate || defaultTemplate;
       
-      const pmTag = pmObj?.gChatUserId ? `<users/${pmObj.gChatUserId}>` : (pmObj?.name || 'PM');
-      const faTag = faObj?.gChatUserId ? `<users/${faObj.gChatUserId}>` : (faObj?.name || 'FA');
-      
-      const text = `*Project Update Request*\nAttention ${pmTag} & ${faTag}: Please provide an update for project *${p.name}*.\nStage: _${p.stage}_\n<${window.location.origin}|View in Resource Manager>`;
+      const text = replaceVariables(template, p);
 
       const response = await fetch(gChatWebhookUrl, {
         method: 'POST',
@@ -229,11 +253,9 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       });
 
       if (!response.ok) throw new Error('Failed to send notification');
-      
-      // Show ephemeral success if needed, but the UI change is enough for now
     } catch (error) {
       console.error('Individual notification error:', error);
-      setError('Failed to send individual notification. Check webhook configuration.');
+      setError('Failed to send individual notification.');
       setTimeout(() => setError(null), 3000);
     } finally {
       setNotifyingProjectId(null);
@@ -599,7 +621,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     if (error) setError(null);
   };
 
-  const handleChurn = (id: string) => {
+  const handleChurn = async (id: string) => {
+    let projectToNotify: Project | null = null;
     setLocalProjects(prev => prev.map(p => {
       if (p.id === id) {
         const isChurning = !p.isChurned;
@@ -608,11 +631,10 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         let preChurnStage = p.preChurnStage;
 
         if (isChurning) {
-          // Churning: save current stage and set to Churned
           preChurnStage = p.stage;
           targetStage = 'Churned' as any;
+          projectToNotify = { ...p, isChurned: true, stage: 'Churned' as any };
         } else {
-          // Unchurning: restore from preChurnStage or history or default
           if (p.preChurnStage && p.preChurnStage !== 'Churned') {
             targetStage = p.preChurnStage;
           } else {
@@ -624,8 +646,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         return { 
           ...p, 
           isChurned: isChurning,
-          isCompleted: false, // Can't be churned and completed
-          isOnHold: false, // Can't be churned and on hold
+          isCompleted: false,
+          isOnHold: false,
           preChurnStage,
           stage: targetStage,
           stageStartDate: new Date().toISOString()
@@ -633,10 +655,25 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       }
       return p;
     }));
+
+    if (projectToNotify && gChatWebhookUrl && userSettings.churnTemplate) {
+      try {
+        const aiMagic = await generateProjectSummary((projectToNotify as Project).name, 'Churn', undefined, (projectToNotify as Project).logs);
+        const text = replaceVariables(userSettings.churnTemplate, projectToNotify as Project, aiMagic);
+        await fetch(gChatWebhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+        });
+      } catch (err) {
+        console.error('Churn notification failed:', err);
+      }
+    }
     if (error) setError(null);
   };
 
-  const handleComplete = (id: string) => {
+  const handleComplete = async (id: string) => {
+    let projectToNotify: Project | null = null;
     setLocalProjects(prev => prev.map(p => {
       if (p.id === id) {
         const isCompleting = !p.isCompleted;
@@ -662,6 +699,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           
           // Add 'Done' stage and mark it completed for final completion date Reference
           history = [...history, { stage: 'Done', startedAt: now, completedAt: now }];
+          projectToNotify = { ...p, isCompleted: true, stage: 'Done' as any, history };
         } else {
           if (p.preCompleteStage && p.preCompleteStage !== 'Done') {
             targetStage = p.preCompleteStage;
@@ -676,8 +714,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         return { 
           ...p, 
           isCompleted: isCompleting,
-          isChurned: false, // Can't be completed and churned
-          isOnHold: false, // Can't be completed and on hold
+          isChurned: false,
+          isOnHold: false,
           preCompleteStage,
           stage: targetStage,
           stageStartDate: now,
@@ -686,6 +724,26 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       }
       return p;
     }));
+
+    if (projectToNotify && gChatWebhookUrl && userSettings.victoryTemplate) {
+      try {
+        const totalWeeks = (projectToNotify as Project).history?.reduce((acc: number, h: any) => {
+          if (h.startedAt && h.completedAt) {
+            return acc + differenceInWeeks(new Date(h.completedAt), new Date(h.startedAt));
+          }
+          return acc;
+        }, 0) || 0;
+        const aiMagic = await generateProjectSummary((projectToNotify as Project).name, 'Victory', totalWeeks, (projectToNotify as Project).logs);
+        const text = replaceVariables(userSettings.victoryTemplate, projectToNotify as Project, aiMagic);
+        await fetch(gChatWebhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+        });
+      } catch (err) {
+        console.error('Victory notification failed:', err);
+      }
+    }
     if (error) setError(null);
   };
 
@@ -1141,7 +1199,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                 }
               }
               const daysSinceLastUpdate = lastUpdateDate && isValid(lastUpdateDate) ? differenceInDays(new Date(), lastUpdateDate) : 0;
-              const isStale = daysSinceLastUpdate >= 7 && p.stage !== 'Done' && p.stage !== 'On Hold' && p.isChurned !== true && p.isCompleted !== true && p.isOnHold !== true;
+              const isStale = daysSinceLastUpdate >= (userSettings.staleDays || 7) && p.stage !== 'Done' && p.stage !== 'On Hold' && p.isChurned !== true && p.isCompleted !== true && p.isOnHold !== true;
 
               return (
                 <React.Fragment key={p.id}>
