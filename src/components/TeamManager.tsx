@@ -190,111 +190,128 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       if (allMemberships.length > 0) {
         console.log("Fetched memberships from GChat:", allMemberships);
 
-        // Try to enrich memberships with actual user profiles if missing displayName
+        // --- Fetch Organization Directory for enrichment ---
+        let directoryMap: Record<string, { email: string, name: string }> = {};
+        try {
+          const domain = auth.currentUser?.email?.split('@')[1];
+          if (domain) {
+            // Attempt to fetch domain users (Admin SDK)
+            const dirRes = await fetch(`https://admin.googleapis.com/admin/directory/v1/users?domain=${domain}&maxResults=500&viewType=domain_public`, {
+              headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (dirRes.ok) {
+              const dirData = await dirRes.json();
+              (dirData.users || []).forEach((u: any) => {
+                directoryMap[u.id] = {
+                  email: (u.primaryEmail || '').toLowerCase(),
+                  name: (u.name?.fullName || '').toLowerCase()
+                };
+              });
+              console.log("Fetched organization directory:", dirData.users?.length, "users found.");
+            }
+          }
+        } catch (e) {
+          console.error("Failed to fetch full directory, will fallback to individual enrichment", e);
+        }
+
+        // Enrich memberships
         for (let i = 0; i < allMemberships.length; i++) {
           const m = allMemberships[i];
-          if (m.member?.type === 'HUMAN' && (!m.member?.displayName || !m.member?.email) && m.member?.name) {
-             const numericId = m.member.name.replace('users/', '');
-             try {
-                const uRes = await fetch(`https://people.googleapis.com/v1/people/${numericId}?personFields=names,emailAddresses`, {
-                  headers: { 'Authorization': `Bearer ${token}` }
-                });
-                if (uRes.ok) {
-                   const uData = await uRes.json();
-                   if (uData.names?.[0]?.displayName) m.member.displayName = uData.names[0].displayName;
-                   if (uData.emailAddresses?.[0]?.value) m.member.email = uData.emailAddresses[0].value;
-                   console.log(`Enriched member ${m.member.name} via People API:`, uData);
-                } else {
-                   const dirRes = await fetch(`https://admin.googleapis.com/admin/directory/v1/users/${numericId}`, {
-                      headers: { 'Authorization': `Bearer ${token}` }
-                   });
-                   if (dirRes.ok) {
-                      const dirData = await dirRes.json();
-                      if (dirData.name?.fullName) m.member.displayName = dirData.name.fullName;
-                      if (dirData.primaryEmail) m.member.email = dirData.primaryEmail;
-                      console.log(`Enriched member ${m.member.name} via Directory API:`, dirData);
-                   }
-                }
-             } catch (e) {
-                console.error('Failed to fetch user specifics from People/Directory API', e);
-             }
+          if (m.member?.type !== 'HUMAN') continue;
+          
+          const numericId = m.member.name.replace('users/', '');
+          
+          if (directoryMap[numericId]) {
+            m.member.email = directoryMap[numericId].email;
+            m.member.displayName = directoryMap[numericId].name;
+          } else if (!m.member.displayName || !m.member.email) {
+            try {
+              const uRes = await fetch(`https://people.googleapis.com/v1/people/${numericId}?personFields=names,emailAddresses`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+              });
+              if (uRes.ok) {
+                const uData = await uRes.json();
+                if (uData.names?.[0]?.displayName) m.member.displayName = uData.names[0].displayName;
+                if (uData.emailAddresses?.[0]?.value) m.member.email = uData.emailAddresses[0].value;
+              }
+            } catch (e) { /* Ignore */ }
           }
         }
 
         console.log("Local team before sync:", localTeam);
 
         const usedChatIds = new Set<string>();
-        // Initialize updatedTeam with current localTeam values
-        let updatedTeam = localTeam.map(m => ({ ...m }));
         let updatedCount = 0;
+        
+        // Ensure we don't accidentally match the same ID to multiple people
+        const workingTeam = localTeam.map(m => ({ ...m }));
 
-        // Step 1: Exact matches (Email or Name)
+        // Pass 1: Exact Email
         allMemberships.forEach((m: any) => {
           if (m.member?.type !== 'HUMAN') return;
-          const dName = (m.member?.displayName || '').toLowerCase().trim();
-          const dEmail = (m.member?.email || '').toLowerCase().trim();
-          const numericId = m.member?.name?.replace('users/', '');
-          if (!numericId) return;
+          const numericId = m.member.name.replace('users/', '');
+          const dEmail = (m.member.email || '').toLowerCase().trim();
+          if (!dEmail) return;
 
-          const teamIndex = updatedTeam.findIndex(member => {
-            const mName = (member.name || '').toLowerCase().trim();
-            const mEmail = (member.email || '').toLowerCase().trim();
-            return (dEmail && mEmail && dEmail === mEmail) || (dName && mName && dName === mName);
-          });
-
-          if (teamIndex !== -1 && !usedChatIds.has(numericId)) {
-            if (updatedTeam[teamIndex].gChatUserId !== numericId) {
-              updatedTeam[teamIndex].gChatUserId = numericId;
+          const teamMember = workingTeam.find(tm => (tm.email || '').toLowerCase().trim() === dEmail);
+          if (teamMember && !usedChatIds.has(numericId)) {
+            if (teamMember.gChatUserId !== numericId) {
+              teamMember.gChatUserId = numericId;
               updatedCount++;
             }
             usedChatIds.add(numericId);
           }
         });
 
-        // Step 2: Partial matches for remaining
-        updatedTeam = updatedTeam.map((member) => {
-          if (member.gChatUserId) return member;
-
-          const mName = (member.name || '').toLowerCase().trim();
-          const mEmail = (member.email || '').toLowerCase().trim();
-          const emailPrefix = mEmail ? mEmail.split('@')[0] : '';
+        // Pass 2: Exact Name
+        allMemberships.forEach((m: any) => {
+          const numericId = m.member?.name?.replace('users/', '');
+          if (m.member?.type !== 'HUMAN' || usedChatIds.has(numericId)) return;
           
-          const match = allMemberships.find((m: any) => {
-            const numericId = m.member?.name?.replace('users/', '');
-            if (m.member?.type !== 'HUMAN' || !numericId || usedChatIds.has(numericId)) return false;
-            
-            const dName = (m.member?.displayName || '').toLowerCase().trim();
-            const dNameWords = dName.split(/\s+/);
-            
-            // Full word match for name
-            if (mName && dNameWords.includes(mName)) return true;
-            // Email prefix match (if reasonably long)
-            if (emailPrefix && emailPrefix.length >= 3 && dNameWords.includes(emailPrefix)) return true;
-            if (mEmail && dName.includes(mEmail)) return true;
-            
-            return false;
-          });
+          const dName = (m.member.displayName || '').toLowerCase().trim();
+          if (!dName) return;
 
-          if (match && match.member?.name) {
-            const numericId = match.member.name.replace('users/', '');
+          const teamMember = workingTeam.find(tm => (tm.name || '').toLowerCase().trim() === dName && !tm.gChatUserId);
+          if (teamMember) {
+            teamMember.gChatUserId = numericId;
             updatedCount++;
             usedChatIds.add(numericId);
-            return { ...member, gChatUserId: numericId };
           }
-          return member;
         });
 
-        setLocalTeam(updatedTeam);
+        // Pass 3: Fuzzy / Partial
+        allMemberships.forEach((m: any) => {
+          const numericId = m.member?.name?.replace('users/', '');
+          if (m.member?.type !== 'HUMAN' || usedChatIds.has(numericId)) return;
+          
+          const dName = (m.member.displayName || '').toLowerCase().trim();
+          if (!dName) return;
+
+          const teamMember = workingTeam.find(tm => {
+            if (tm.gChatUserId) return false;
+            const tmName = (tm.name || '').toLowerCase().trim();
+            const tmEmailPrefix = (tm.email || '').split('@')[0].toLowerCase();
+            return (tmName.length > 3 && dName.includes(tmName)) || 
+                   (tmEmailPrefix.length > 3 && dName.includes(tmEmailPrefix));
+          });
+
+          if (teamMember) {
+            teamMember.gChatUserId = numericId;
+            updatedCount++;
+            usedChatIds.add(numericId);
+          }
+        });
+
+        setLocalTeam(workingTeam);
         
         if (updatedCount > 0) {
-          alert(`Successfully matched ${updatedCount} Google Chat User ID(s). Make sure to click 'Save Changes'.`);
+          alert(`Successfully matched ${updatedCount} team member(s) to Google Chat IDs. Click 'Save Changes' to persist.`);
         } else {
-          // Provide unmapped IDs block in the alert
           const unmapped = allMemberships
-            .filter(m => m.member?.type === 'HUMAN')
-            .map(m => m.member?.name.replace('users/', ''))
-            .join(', ');
-          alert(`No matches found. Fetched ${allMemberships.length} members from space. Space includes these User IDs: ${unmapped}. You can manually copy these IDs into the table!`);
+            .filter(m => m.member?.type === 'HUMAN' && !usedChatIds.has(m.member.name.replace('users/', '')))
+            .map(m => `- ${m.member.displayName || 'Unknown'} (${m.member.name.replace('users/', '')})`)
+            .join('\n');
+          alert(`Scan complete. No new matches found.\n\nMembers currently in Space:\n${unmapped}`);
         }
       } else {
         alert('No memberships found in the space.');
@@ -794,7 +811,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                   <ul className="list-disc pl-4 space-y-1">
                     <li>Create OAuth 2.0 Credentials in GCP Console.</li>
                     <li>Add <strong>{window.location.origin}/oauth-callback.html</strong> to Authorized redirect URIs.</li>
-                    <li>Add the following to Scopes: <strong>.../auth/chat.memberships.readonly</strong>, <strong>.../auth/userinfo.profile</strong>, <strong>.../auth/userinfo.email</strong>, and <strong>.../auth/admin.directory.user.readonly</strong>. Ensure Admin SDK API and Google People API are enabled.</li>
+                    <li>Add the following to Scopes: <strong>.../auth/chat.memberships.readonly</strong>, <strong>.../auth/userinfo.profile</strong>, <strong>.../auth/userinfo.email</strong>, and <strong>.../auth/admin.directory.user.readonly</strong>. Ensure Admin SDK API and Google People API are enabled in GCP.</li>
                     <li className="mt-2 text-red-600 dark:text-red-400 font-bold">Important: You MUST configure the "Google Chat API" in GCP Console by filling out the "Configuration" tab (App name, Avatar URL, etc.). Set "Interactive features" to OFF if not building a bot. Google requires this for ANY Chat API access.</li>
                   </ul>
                 </div>
