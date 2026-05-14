@@ -71,7 +71,13 @@ export const api = {
         .eq('email', email.toLowerCase())
         .maybeSingle();
       
-      if (error) throw error;
+      if (error) {
+        if (error.code === 'PGRST205') {
+          console.warn('user_settings table not found, defaulting to null');
+          return null;
+        }
+        throw error;
+      }
       return data?.settings || null;
     } catch (error) {
       console.error('Fetch Settings Error:', error);
@@ -89,7 +95,13 @@ export const api = {
           updated_at: new Date().toISOString() 
         }, { onConflict: 'email' });
       
-      if (error) throw error;
+      if (error) {
+        if (error.code === 'PGRST205') {
+          console.warn('user_settings table not found, cannot save');
+          return false;
+        }
+        throw error;
+      }
       return true;
     } catch (error) {
       console.error('Save Settings Error:', error);

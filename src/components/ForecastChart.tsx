@@ -37,11 +37,12 @@ export function ForecastChart({
           </div>
         )}
       </div>
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart 
-          data={chartData} 
-          margin={{ top: 5, right: 30, left: 0, bottom: 20 }}
-          onClick={(data) => {
+      <div className="flex-1 w-full min-h-0">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart 
+            data={chartData} 
+            margin={{ top: 5, right: 30, left: 0, bottom: 20 }}
+            onClick={(data) => {
             if (data && data.activeTooltipIndex !== undefined && onWeekClick) {
               onWeekClick(Number(data.activeTooltipIndex));
             }
@@ -108,6 +109,7 @@ export function ForecastChart({
           ))}
         </LineChart>
       </ResponsiveContainer>
+      </div>
     </div>
   );
 }
