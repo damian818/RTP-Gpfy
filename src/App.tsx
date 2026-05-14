@@ -1049,15 +1049,18 @@ export default function App() {
                       </div>
 
                       <div className="flex flex-col gap-2">
-                        <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Google Chat Webhook URL</label>
-                        <p className="text-xs text-slate-500 mb-2">Used for sending updates on stale active projects directly to your Google Chat space.</p>
+                        <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Default GChat Webhook (Fallback)</label>
+                        <p className="text-xs text-slate-500 mb-2">Used for sending updates if a template-specific webhook is left blank below.</p>
                         <input type="text" placeholder="https://chat.googleapis.com/v1/spaces/..." value={userSettings.gChatWebhookUrl || ''} onChange={e => {
                           setUserSettings({ ...userSettings, gChatWebhookUrl: e.target.value });
-                        }} className="w-full max-w-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 outline-none focus:border-emerald-500 font-mono text-[10px] text-slate-900 dark:text-slate-100" />
+                        }} className="w-full max-w-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 outline-none focus:border-cyan-500 font-mono text-[10px] text-slate-900 dark:text-slate-100" />
                       </div>
 
                       <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-                        <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Notification Templates</h4>
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Notification Templates</h4>
+                          <span className="text-[10px] text-cyan-500 font-medium">Overrides supported ⚡</span>
+                        </div>
                         <p className="text-[10px] text-slate-400">Available variables: <code className="text-cyan-500">{"{{AssignedPM}}"}</code>, <code className="text-cyan-500">{"{{AssignedFA}}"}</code>, <code className="text-cyan-500">{"{{ProjectName}}"}</code>, <code className="text-cyan-500">{"{{Stage}}"}</code>, <code className="text-cyan-500">{"{{Duration}}"}</code>, <code className="text-cyan-500">{"{{Efficiency}}"}</code>, <code className="text-cyan-500">{"{{AppURL}}"}</code>, <code className="text-cyan-500">{"{{AIMagic}}"}</code>, <code className="text-cyan-500">{"{{StaleCount}}"}</code>, <code className="text-cyan-500">{"{{StaleDays}}"}</code>, <code className="text-cyan-500">{"{{StaleList}}"}</code></p>
                         
                         <div className="grid grid-cols-1 gap-4">
