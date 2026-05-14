@@ -158,49 +158,75 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
     let updatedCount = 0;
     
     try {
-      const response = await fetch(`https://chat.googleapis.com/v1/${spaceIdToSync}/members`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Accept': 'application/json'
-        }
-      });
+      let allMemberships: any[] = [];
+      let pageToken: string | null = null;
       
-      if (response.ok) {
-        const data = await response.json();
+      do {
+        const url = new URL(`https://chat.googleapis.com/v1/${spaceIdToSync}/members`);
+        url.searchParams.append('pageSize', '1000');
+        if (pageToken) url.searchParams.append('pageToken', pageToken);
         
-        if (data.memberships) {
-          const updatedTeam = localTeam.map((member) => {
-            const match = data.memberships.find((m: any) => {
-              if (m.member?.type !== 'HUMAN') return false;
-              const dName = (m.member?.displayName || '').toLowerCase();
-              const mName = member.name.toLowerCase();
-              const mEmail = (member.email || '').toLowerCase();
-              return dName === mName || (mEmail && dName.includes(mEmail));
-            });
+        const response = await fetch(url.toString(), {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': 'application/json'
+          }
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          if (data.memberships) {
+            allMemberships = allMemberships.concat(data.memberships);
+          }
+          pageToken = data.nextPageToken || null;
+        } else {
+          alert(`Failed to fetch memberships: ${response.statusText}`);
+          console.error(await response.text());
+          setIsSyncingGChat(false);
+          return;
+        }
+      } while (pageToken);
+      
+      if (allMemberships.length > 0) {
+        console.log("Fetched memberships from GChat:", allMemberships);
+        console.log("Local team before sync:", localTeam);
 
-            if (match && match.member?.name) {
-              const numericId = match.member.name.replace('users/', '');
-              if (member.gChatUserId !== numericId) {
-                updatedCount++;
-                return { ...member, gChatUserId: numericId };
-              }
-            }
-            return member;
+        const updatedTeam = localTeam.map((member) => {
+          const mName = (member.name || '').toLowerCase();
+          const mEmail = (member.email || '').toLowerCase();
+          const emailPrefix = mEmail ? mEmail.split('@')[0] : '';
+
+          const match = allMemberships.find((m: any) => {
+            if (m.member?.type !== 'HUMAN') return false;
+            const dName = (m.member?.displayName || '').toLowerCase();
+            
+            if (mName && dName === mName) return true;
+            if (mName && dName.includes(mName)) return true;
+            if (mEmail && dName.includes(mEmail)) return true;
+            if (emailPrefix && dName.includes(emailPrefix)) return true;
+            
+            return false;
           });
 
-          setLocalTeam(updatedTeam);
-          
-          if (updatedCount > 0) {
-            alert(`Successfully matched ${updatedCount} Google Chat User ID(s). Make sure to click 'Save Changes'.`);
-          } else {
-            alert(`No matches found between your team members and the space members.`);
+          if (match && match.member?.name) {
+            const numericId = match.member.name.replace('users/', '');
+            if (member.gChatUserId !== numericId) {
+              updatedCount++;
+              return { ...member, gChatUserId: numericId };
+            }
           }
+          return member;
+        });
+
+        setLocalTeam(updatedTeam);
+        
+        if (updatedCount > 0) {
+          alert(`Successfully matched ${updatedCount} Google Chat User ID(s). Make sure to click 'Save Changes'.`);
         } else {
-          alert('No memberships found in the space.');
+          alert(`No new matches found. Consult the browser console. Fetched ${allMemberships.length} members from space.`);
         }
       } else {
-        alert(`Failed to fetch memberships: ${response.statusText}`);
-        console.error(await response.text());
+        alert('No memberships found in the space.');
       }
     } catch (error) {
       console.error('Error fetching memberships:', error);
