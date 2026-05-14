@@ -271,7 +271,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           }
         });
 
-        // Pass 2: Exact Name or First/Last match
+        // Pass 2: Exact Name
         allMemberships.forEach((m: any) => {
           const numericId = m.member?.name?.replace('users/', '');
           if (m.member?.type !== 'HUMAN' || usedChatIds.has(numericId)) return;
@@ -279,41 +279,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           const dName = (m.member.displayName || '').toLowerCase().trim();
           if (!dName) return;
 
-          const teamMember = workingTeam.find(tm => {
-            if (tm.gChatUserId) return false;
-            const tmName = (tm.name || '').toLowerCase().trim();
-            return tmName === dName;
-          });
-
-          if (teamMember) {
-            teamMember.gChatUserId = numericId;
-            updatedCount++;
-            usedChatIds.add(numericId);
-          }
-        });
-
-        // Pass 3: Fuzzy / Partial / Words
-        allMemberships.forEach((m: any) => {
-          const numericId = m.member?.name?.replace('users/', '');
-          if (m.member?.type !== 'HUMAN' || usedChatIds.has(numericId)) return;
-          
-          const dName = (m.member.displayName || '').toLowerCase().trim();
-          const dWords = dName.split(/\s+/).filter(w => w.length > 2);
-          if (dWords.length === 0) return;
-
-          const teamMember = workingTeam.find(tm => {
-            if (tm.gChatUserId) return false;
-            const tmName = (tm.name || '').toLowerCase().trim();
-            const tmWords = tmName.split(/\s+/).filter(w => w.length > 2);
-            const tmEmailPrefix = (tm.email || '').split('@')[0].toLowerCase();
-
-            // Word overlap check
-            const hasWordOverlap = tmWords.some(w => dWords.includes(w));
-            const hasEmailMatch = tmEmailPrefix.length > 2 && dName.includes(tmEmailPrefix);
-            
-            return hasWordOverlap || hasEmailMatch;
-          });
-
+          const teamMember = workingTeam.find(tm => (tm.name || '').toLowerCase().trim() === dName && !tm.gChatUserId);
           if (teamMember) {
             teamMember.gChatUserId = numericId;
             updatedCount++;
