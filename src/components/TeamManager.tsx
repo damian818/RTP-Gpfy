@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { TeamMember, Role, AdminRole } from '../types';
-import { Plus, Trash2, Save, AlertCircle, Loader2, Search, Upload, Download, ShieldCheck, User, Users } from 'lucide-react';
+import { Plus, Trash2, Save, AlertCircle, Loader2, Search, Upload, Download, ShieldCheck, User, Users, Settings, X, ExternalLink } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -25,6 +25,11 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
   const [newMemberGChatUserId, setNewMemberGChatUserId] = useState('');
   const [newMemberRoles, setNewMemberRoles] = useState<Role[]>(['PM']);
   const [newMemberAdminRole, setNewMemberAdminRole] = useState<AdminRole>('System User');
+
+  const [googleClientId, setGoogleClientId] = useState(() => localStorage.getItem('googleClientId') || '');
+  const [googleClientSecret, setGoogleClientSecret] = useState(() => localStorage.getItem('googleClientSecret') || '');
+  const [isOAuthSetupOpen, setIsOAuthSetupOpen] = useState(false);
+  const [pendingSpaceId, setPendingSpaceId] = useState('');
 
   const filteredAndSortedTeam = useMemo(() => {
     return localTeam
@@ -103,48 +108,131 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
 
   const [isSyncingGChat, setIsSyncingGChat] = useState(false);
 
-  const handleUpdateGChatIds = async () => {
-    const token = window.prompt("Please enter your Google Workspace OAuth Bearer Token to access the Google Chat API. This requires the 'chat.users.readonly' scope:");
-    if (!token) return;
+  useEffect(() => {
+    localStorage.setItem('googleClientId', googleClientId);
+  }, [googleClientId]);
 
-    setIsSyncingGChat(true);
-    let updatedCount = 0;
-    
-    const updatedTeam = await Promise.all(localTeam.map(async (member) => {
-      if (member.email && (!member.gChatUserId || member.gChatUserId === member.email)) {
+  useEffect(() => {
+    localStorage.setItem('googleClientSecret', googleClientSecret);
+  }, [googleClientSecret]);
+
+  useEffect(() => {
+    const handleMessage = async (event: MessageEvent) => {
+      const origin = event.origin;
+      if (!origin.endsWith('.run.app') && !origin.includes('localhost')) {
+        return;
+      }
+      if (event.data?.type === 'OAUTH_AUTH_SUCCESS' && event.data.code) {
+        setIsSyncingGChat(true);
         try {
-          const response = await fetch(`https://chat.googleapis.com/v1/users/${member.email}`, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Accept': 'application/json'
-            }
-          });
-          
-          if (response.ok) {
-            const data = await response.json();
-            if (data.name) {
-              const numericId = data.name.replace('users/', '');
-              updatedCount++;
-              return { ...member, gChatUserId: numericId };
-            }
-          } else {
-            console.warn(`Failed to fetch ID for ${member.email}: ${response.statusText}`);
-          }
-        } catch (error) {
-          console.error(`Error fetching ID for ${member.email}:`, error);
+           const tokenResponse = await fetch('/api/auth/google/token', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                 code: event.data.code,
+                 client_id: googleClientId,
+                 client_secret: googleClientSecret,
+                 redirect_uri: `${window.location.origin}/oauth-callback`
+              })
+           });
+           const data = await tokenResponse.json();
+           if (data.access_token) {
+              await performSync(data.access_token, pendingSpaceId);
+           } else {
+             alert('Failed to get access token from Google.');
+             setIsSyncingGChat(false);
+           }
+        } catch (e) {
+           console.error('Failed to exchange token', e);
+           alert('Error exchanging token. Check console.');
+           setIsSyncingGChat(false);
         }
       }
-      return member;
-    }));
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [googleClientId, googleClientSecret, pendingSpaceId, localTeam]);
 
-    setLocalTeam(updatedTeam);
-    setIsSyncingGChat(false);
+  const performSync = async (token: string, spaceIdToSync: string) => {
+    let updatedCount = 0;
     
-    if (updatedCount > 0) {
-      alert(`Successfully synced ${updatedCount} Google Chat User ID(s). Make sure to click 'Save Changes' to persist the data.`);
-    } else {
-      alert(`No new Google Chat User IDs were synced. They might already be up-to-date or the API request failed.`);
+    try {
+      const response = await fetch(`https://chat.googleapis.com/v1/${spaceIdToSync}/members`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/json'
+        }
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        
+        if (data.memberships) {
+          const updatedTeam = localTeam.map((member) => {
+            const match = data.memberships.find((m: any) => {
+              if (m.member?.type !== 'HUMAN') return false;
+              const dName = (m.member?.displayName || '').toLowerCase();
+              const mName = member.name.toLowerCase();
+              const mEmail = (member.email || '').toLowerCase();
+              return dName === mName || (mEmail && dName.includes(mEmail));
+            });
+
+            if (match && match.member?.name) {
+              const numericId = match.member.name.replace('users/', '');
+              if (member.gChatUserId !== numericId) {
+                updatedCount++;
+                return { ...member, gChatUserId: numericId };
+              }
+            }
+            return member;
+          });
+
+          setLocalTeam(updatedTeam);
+          
+          if (updatedCount > 0) {
+            alert(`Successfully matched ${updatedCount} Google Chat User ID(s). Make sure to click 'Save Changes'.`);
+          } else {
+            alert(`No matches found between your team members and the space members.`);
+          }
+        } else {
+          alert('No memberships found in the space.');
+        }
+      } else {
+        alert(`Failed to fetch memberships: ${response.statusText}`);
+        console.error(await response.text());
+      }
+    } catch (error) {
+      console.error('Error fetching memberships:', error);
+      alert('An error occurred while fetching memberships. Check console for details.');
+    } finally {
+      setIsSyncingGChat(false);
     }
+  };
+
+  const handleUpdateGChatIds = () => {
+    if (!googleClientId || !googleClientSecret) {
+      setIsOAuthSetupOpen(true);
+      return;
+    }
+
+    const spaceId = window.prompt("Please enter the Space ID to sync members from (e.g., spaces/AAAAxxxxxxx):");
+    if (!spaceId) return;
+    
+    const normalizedSpaceId = spaceId.startsWith('spaces/') ? spaceId : `spaces/${spaceId}`;
+    setPendingSpaceId(normalizedSpaceId);
+
+    const redirectUri = `${window.location.origin}/oauth-callback`;
+    const params = new URLSearchParams({
+      client_id: googleClientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: 'https://www.googleapis.com/auth/chat.memberships.readonly',
+      access_type: 'offline',
+      prompt: 'consent'
+    });
+    
+    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
+    window.open(authUrl, 'oauth_popup', 'width=600,height=700');
   };
 
   const downloadTemplate = () => {
@@ -289,17 +377,26 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                 <Download size={14} />
               </button>
             </div>
-            <button 
-              onClick={handleUpdateGChatIds}
-              disabled={isSyncingGChat}
-              className="flex items-center gap-1 text-xs bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 rounded-lg font-bold shadow-sm hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-all disabled:opacity-50"
-            >
-              {isSyncingGChat ? (
-                <><Loader2 size={14} className="animate-spin" /> Syncing IDs...</>
-              ) : (
-                <><Users size={14} /> Update GChat IDs</>
-              )}
-            </button>
+            <div className="flex items-center gap-1">
+              <button 
+                onClick={handleUpdateGChatIds}
+                disabled={isSyncingGChat}
+                className="flex items-center gap-1 text-xs bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 rounded-l-lg font-bold shadow-sm hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-all disabled:opacity-50 border-r-0"
+              >
+                {isSyncingGChat ? (
+                  <><Loader2 size={14} className="animate-spin" /> Syncing IDs...</>
+                ) : (
+                  <><Users size={14} /> Update GChat IDs</>
+                )}
+              </button>
+              <button 
+                onClick={() => setIsOAuthSetupOpen(true)}
+                title="Configure Google OAuth"
+                className="flex items-center justify-center p-1.5 text-xs bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 rounded-r-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-all border-l shadow-sm"
+              >
+                <Settings size={14} />
+              </button>
+            </div>
             <div className="flex items-center gap-2 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
               {isSaving ? (
                 <div className="flex items-center gap-1.5 text-cyan-600 dark:text-cyan-400 font-bold text-xs">
@@ -554,6 +651,75 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           </tbody>
         </table>
       </div>
+
+      <AnimatePresence>
+        {isOAuthSetupOpen && (
+          <div className="fixed inset-0 bg-slate-900/60 dark:bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6 w-full max-w-md border border-slate-200 dark:border-slate-800"
+            >
+              <div className="flex justify-between items-center mb-6">
+                <h3 className="text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <Settings className="text-cyan-600" />
+                  Google OAuth Setup
+                </h3>
+                <button onClick={() => setIsOAuthSetupOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div className="space-y-4 mb-6">
+                <div>
+                  <label className="block text-xs uppercase font-bold text-slate-500 mb-1.5 ml-1">Client ID</label>
+                  <input 
+                    type="password" 
+                    value={googleClientId}
+                    onChange={e => setGoogleClientId(e.target.value)}
+                    placeholder="Enter your Google OAuth Client ID"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs uppercase font-bold text-slate-500 mb-1.5 ml-1">Client Secret</label>
+                  <input 
+                    type="password" 
+                    value={googleClientSecret}
+                    onChange={e => setGoogleClientSecret(e.target.value)}
+                    placeholder="Enter your Google OAuth Client Secret"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700/50 p-3 rounded-lg text-xs text-yellow-800 dark:text-yellow-400">
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li>Create OAuth 2.0 Credentials in GCP Console.</li>
+                    <li>Add <strong>{window.location.origin}/oauth-callback</strong> to Authorized redirect URIs.</li>
+                    <li>Add <strong>https://www.googleapis.com/auth/chat.memberships.readonly</strong> to Scopes.</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div className="flex gap-3">
+                <button 
+                  onClick={() => setIsOAuthSetupOpen(false)}
+                  className="flex-1 px-4 py-2 text-sm font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl transition-all"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={() => setIsOAuthSetupOpen(false)}
+                  className="flex-1 px-4 py-2 text-sm font-bold bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl shadow-lg shadow-cyan-500/20 transition-all"
+                >
+                  Save & Close
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
     </div>
   );
 }

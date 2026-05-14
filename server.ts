@@ -97,6 +97,46 @@ async function startServer() {
     }
   });
 
+  app.post('/api/auth/google/token', async (req, res) => {
+    try {
+      const { code, client_id, client_secret, redirect_uri } = req.body;
+      const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id,
+          client_secret,
+          redirect_uri,
+          grant_type: 'authorization_code'
+        })
+      });
+      const data = await tokenResponse.json();
+      res.json(data);
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get(['/oauth-callback', '/oauth-callback/'], (req, res) => {
+    res.send(`
+      <html>
+        <body>
+          <script>
+            if (window.opener) {
+              const code = new URLSearchParams(window.location.search).get('code');
+              window.opener.postMessage({ type: 'OAUTH_AUTH_SUCCESS', code }, '*');
+              window.close();
+            } else {
+              window.location.href = '/';
+            }
+          </script>
+          <p>Authentication successful. This window should close automatically.</p>
+        </body>
+      </html>
+    `);
+  });
+
   // Vite middleware for development
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
