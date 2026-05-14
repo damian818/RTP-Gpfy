@@ -12,6 +12,7 @@ export interface TeamMember {
   roles: Role[];
   adminRole?: AdminRole;
   isActive: boolean;
+  gChatUserId?: string;
 }
 
 export interface UserSettings {
@@ -21,6 +22,7 @@ export interface UserSettings {
   forecastWeeks: number;
   maxCapacity: number;
   sandboxMode: boolean;
+  gChatWebhookUrl?: string;
 }
 
 export interface AssignmentChange {

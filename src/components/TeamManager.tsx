@@ -22,6 +22,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newMemberName, setNewMemberName] = useState('');
   const [newMemberEmail, setNewMemberEmail] = useState('');
+  const [newMemberGChatUserId, setNewMemberGChatUserId] = useState('');
   const [newMemberRoles, setNewMemberRoles] = useState<Role[]>(['PM']);
   const [newMemberAdminRole, setNewMemberAdminRole] = useState<AdminRole>('System User');
 
@@ -85,6 +86,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       id: `u${Math.random().toString(36).substr(2, 9)}`,
       name: newMemberName.trim(),
       email: newMemberEmail.trim(),
+      gChatUserId: newMemberGChatUserId.trim(),
       roles: newMemberRoles,
       adminRole: newMemberAdminRole,
       isActive: true
@@ -92,6 +94,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
     setLocalTeam([newMember, ...localTeam]);
     setNewMemberName('');
     setNewMemberEmail('');
+    setNewMemberGChatUserId('');
     setNewMemberRoles(['PM']);
     setNewMemberAdminRole('System User');
     setIsAddModalOpen(false);
@@ -99,8 +102,8 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
   };
 
   const downloadTemplate = () => {
-    const headers = ['Name', 'Email', 'Role (PM or FA)'];
-    const row = ['"John Doe"', '"john@example.com"', '"PM"'];
+    const headers = ['Name', 'Email', 'GChat User ID', 'Role (PM or FA)'];
+    const row = ['"John Doe"', '"john@example.com"', '"123456789"', '"PM"'];
     const csvContent = [headers.join(','), row.join(',')].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
@@ -176,6 +179,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
             if (!val) return;
             if (h === 'name') member.name = val.trim();
             if (h === 'email') member.email = val.trim();
+            if (h === 'gchatuserid' || h === 'gchat user id' || h === 'gchat_user_id') member.gChatUserId = val.trim();
             if (h === 'role') {
               if (val.toUpperCase().includes('PM')) member.roles.push('PM');
               if (val.toUpperCase().includes('FA')) member.roles.push('FA');
@@ -326,6 +330,17 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                       value={newMemberEmail}
                       onChange={e => setNewMemberEmail(e.target.value)}
                       placeholder="e.g. john@gappify.com"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white mb-4"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Google Chat numeric user ID (Optional)</label>
+                    <input 
+                      type="text" 
+                      value={newMemberGChatUserId}
+                      onChange={e => setNewMemberGChatUserId(e.target.value)}
+                      placeholder="e.g. 1234567890"
                       onKeyDown={e => e.key === 'Enter' && handleAddMember()}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white"
                     />
@@ -410,6 +425,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                 </div>
               </th>
               <th className="p-3">Email</th>
+              <th className="p-3">GChat User ID</th>
               <th className="p-3">Role</th>
               <th className="p-3">System Permissions</th>
               <th className="p-3">Status</th>
@@ -431,6 +447,9 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                 </td>
                 <td className="p-2">
                   <input type="email" value={t.email || ''} onChange={e => handleUpdate(t.id, 'email', e.target.value)} placeholder="Email..." className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200" />
+                </td>
+                <td className="p-2">
+                  <input type="text" value={t.gChatUserId || ''} onChange={e => handleUpdate(t.id, 'gChatUserId', e.target.value)} placeholder="ID..." className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200 font-mono text-xs" />
                 </td>
                 <td className="p-2">
                   <div className="flex gap-4">

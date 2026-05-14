@@ -5,7 +5,7 @@ import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, Chev
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
-export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history, currentMemberId, isManager = false, globalIncludeInactive = true, globalFilterMyProjects = false }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[], currentMemberId?: string, isManager?: boolean, globalIncludeInactive?: boolean, globalFilterMyProjects?: boolean }) {
+export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history, currentMemberId, isManager = false, globalIncludeInactive = true, globalFilterMyProjects = false, gChatWebhookUrl }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[], currentMemberId?: string, isManager?: boolean, globalIncludeInactive?: boolean, globalFilterMyProjects?: boolean, gChatWebhookUrl?: string }) {
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
 
   // Sync with props when coming from API
@@ -67,7 +67,6 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [filterMyOnly, setFilterMyOnly] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [showGChatModal, setShowGChatModal] = useState(false);
-  const [gChatWebhookUrl, setGChatWebhookUrl] = useState(() => localStorage.getItem('gChatWebhookUrl') || '');
   const [isSendingGChat, setIsSendingGChat] = useState(false);
   const [gChatStatus, setGChatStatus] = useState<'' | 'success' | 'error'>('');
   const [newProjectName, setNewProjectName] = useState('');
@@ -152,8 +151,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   };
 
   const sendGChat = async () => {
-    if (!gChatWebhookUrl.trim()) return;
-    localStorage.setItem('gChatWebhookUrl', gChatWebhookUrl);
+    if (!gChatWebhookUrl || !gChatWebhookUrl.trim()) return;
     setIsSendingGChat(true);
     setGChatStatus('');
 
@@ -180,10 +178,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       }
 
       const text = `*Daily Project Summary*\nThere are ${staleProjects.length} stale projects that haven't been updated in 7+ days:\n\n${staleProjects.map(p => {
-        const pm = teamMembers.find(t => t.id === p.pmId)?.name || 'Needs assignment';
-        const fa = teamMembers.find(t => t.id === p.faId)?.name || 'Needs assignment';
+        const pmObj = teamMembers.find(t => t.id === p.pmId);
+        const faObj = teamMembers.find(t => t.id === p.faId);
+        const pm = pmObj ? (pmObj.gChatUserId ? `<users/${pmObj.gChatUserId}>` : pmObj.name) : 'Needs assignment';
+        const fa = faObj ? (faObj.gChatUserId ? `<users/${faObj.gChatUserId}>` : faObj.name) : 'Needs assignment';
         return `• *${p.name}* (${pm} / ${fa})\n  Stage: _${p.stage}_`;
-      }).join('\n\n')}\n\n<https://ais-pre-xbxyal2d2d47mdrl7fnuvu-69030342303.us-west2.run.app|View in App>`;
+      }).join('\n\n')}\n\n<https://rtp-gpfy.vercel.app/|View in App>`;
 
       // G Chat incoming webhook expects { text: "..." }
       const response = await fetch(gChatWebhookUrl, {
@@ -1655,21 +1655,9 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                 )}
                 {gChatStatus === 'error' && (
                   <div className="bg-rose-50 dark:bg-rose-900/10 border border-rose-200 dark:border-rose-800 text-rose-600 text-xs p-3 rounded-lg flex items-center gap-2 font-medium">
-                    <AlertCircle size={16} /> Failed to send. Please check your Webhook URL.
+                    <AlertCircle size={16} /> Failed to send. Please check your System Settings webhook configuration.
                   </div>
                 )}
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Incoming Webhook URL</label>
-                  <input 
-                    type="text" 
-                    value={gChatWebhookUrl}
-                    onChange={e => setGChatWebhookUrl(e.target.value)}
-                    placeholder="https://chat.googleapis.com/v1/spaces/..."
-                    className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs outline-none focus:border-emerald-500"
-                  />
-                  <p className="text-[10px] text-slate-400 mt-1">Found in Space Settings &gt; Apps & Integrations &gt; Webhooks</p>
-                </div>
 
                 <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-100 dark:border-slate-800">
                   <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Message Preview</h4>
@@ -1688,7 +1676,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                 </button>
                 <button 
                   onClick={sendGChat} 
-                  disabled={!gChatWebhookUrl.trim() || isSendingGChat}
+                  disabled={!gChatWebhookUrl?.trim() || isSendingGChat}
                   className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 >
                   {isSendingGChat ? (
