@@ -189,6 +189,27 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       
       if (allMemberships.length > 0) {
         console.log("Fetched memberships from GChat:", allMemberships);
+
+        // Try to enrich memberships with actual user profiles if missing displayName
+        for (let i = 0; i < allMemberships.length; i++) {
+          const m = allMemberships[i];
+          if (m.member?.type === 'HUMAN' && !m.member?.displayName && m.member?.name) {
+             try {
+                const uRes = await fetch(`https://chat.googleapis.com/v1/${m.member.name}`, {
+                  headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/json' }
+                });
+                if (uRes.ok) {
+                   const uData = await uRes.json();
+                   m.member.displayName = uData.displayName;
+                   m.member.domainId = uData.domainId;
+                   console.log(`Enriched member ${m.member.name} with details:`, uData);
+                }
+             } catch (e) {
+                console.error('Failed to fetch user specifics', e);
+             }
+          }
+        }
+        
         console.log("Local team before sync:", localTeam);
 
         const updatedTeam = localTeam.map((member) => {
@@ -200,10 +221,10 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
             if (m.member?.type !== 'HUMAN') return false;
             const dName = (m.member?.displayName || '').toLowerCase();
             
-            if (mName && dName === mName) return true;
-            if (mName && dName.includes(mName)) return true;
-            if (mEmail && dName.includes(mEmail)) return true;
-            if (emailPrefix && dName.includes(emailPrefix)) return true;
+            if (mName && dName && dName === mName) return true;
+            if (mName && dName && dName.includes(mName)) return true;
+            if (mEmail && dName && dName.includes(mEmail)) return true;
+            if (emailPrefix && dName && dName.includes(emailPrefix)) return true;
             
             return false;
           });
@@ -223,7 +244,12 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
         if (updatedCount > 0) {
           alert(`Successfully matched ${updatedCount} Google Chat User ID(s). Make sure to click 'Save Changes'.`);
         } else {
-          alert(`No new matches found. Consult the browser console. Fetched ${allMemberships.length} members from space.`);
+          // Provide unmapped IDs block in the alert
+          const unmapped = allMemberships
+            .filter(m => m.member?.type === 'HUMAN')
+            .map(m => m.member?.name.replace('users/', ''))
+            .join(', ');
+          alert(`No matches found. Fetched ${allMemberships.length} members from space. Space includes these User IDs: ${unmapped}. You can manually copy these IDs into the table!`);
         }
       } else {
         alert('No memberships found in the space.');
