@@ -132,10 +132,10 @@ export default function App() {
     sandboxMode: false,
     gChatWebhookUrl: '',
     staleDays: 7,
-    nudgeTemplate: '*Project Update Request*\nAttention {{AssignedPM}} & {{AssignedFA}}: Please provide an update for project *{{ProjectName}}*.\nStage: _{{Stage}}_\n<{{AppURL}}|View in Resource Manager>',
-    massiveNudgeTemplate: '*Daily Project Summary*\nThere are {{StaleCount}} stale projects that haven\'t been updated in {{StaleDays}}+ days:\n\n{{StaleList}}\n\n<{{AppURL}}|View in App>',
-    victoryTemplate: '*Project Victory!* 🏆\nCongratulations to the team on completing *{{ProjectName}}*!\nTeam: {{AssignedPM}} & {{AssignedFA}}.\nDuration: {{Duration}}\n\n*AI Journey Summary:* {{AIMagic}}',
-    churnTemplate: '*Project Update (Churn)* 📉\nProject *{{ProjectName}}* has churned. We acknowledge the hard work of {{AssignedPM}} & {{AssignedFA}}.\n\n*AI Journey Summary:* {{AIMagic}}'
+    nudgeTemplate: '🔔 *Update Reminder:* {{ProjectName}}\n\nHey {{AssignedPM}} & {{AssignedFA}}, just a friendly nudge to provide a quick status update for *{{ProjectName}}*. It\'s currently in the _{{Stage}}_ stage.\n\n🔗 <{{AppURL}}|Open Resource Manager>',
+    massiveNudgeTemplate: '🗓️ *Daily Project Health Check*\n\nWe found *{{StaleCount}}* projects that haven\'t received an update in more than {{StaleDays}} days. \n\n{{StaleList}}\n\n🚀 _"Clear communication is the bridge between confusion and clarity."_\n\n🔗 <{{AppURL}}|View all projects>',
+    victoryTemplate: '🎉 *VICTORY:* {{ProjectName}} is Complete! 🏆\n\nHuge congrats to the project team: {{AssignedPM}} & {{AssignedFA}}! \n\n*Project Stats:* \n⏱️ Duration: {{Duration}}\n📍 Final Stage: {{Stage}}\n\n✨ *AI Journey Retrospective:* \n{{AIMagic}}\n\nGreat job everyone! 🎊',
+    churnTemplate: '📉 *Project Update:* {{ProjectName}} (Churned)\n\nProject *{{ProjectName}}* has been marked as churned. We want to acknowledge the dedicated efforts of {{AssignedPM}} and {{AssignedFA}} throughout this project.\n\n🔍 *AI Retrospective:* \n{{AIMagic}}\n\nLet\'s take these learnings forward to our next mission. 💪'
   });
   
   // Filters
