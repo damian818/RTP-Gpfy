@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard, AssignmentChange } from '../types';
 import { format, parseISO, isValid, addWeeks, differenceInWeeks, differenceInDays } from 'date-fns';
-import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing } from 'lucide-react';
+import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing, MessageSquare } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -66,6 +66,10 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [showOnHold, setShowOnHold] = useState(false);
   const [filterMyOnly, setFilterMyOnly] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [showGChatModal, setShowGChatModal] = useState(false);
+  const [gChatWebhookUrl, setGChatWebhookUrl] = useState(() => localStorage.getItem('gChatWebhookUrl') || '');
+  const [isSendingGChat, setIsSendingGChat] = useState(false);
+  const [gChatStatus, setGChatStatus] = useState<'' | 'success' | 'error'>('');
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectPM, setNewProjectPM] = useState('');
   const [newProjectFA, setNewProjectFA] = useState('');
@@ -145,6 +149,64 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setExpandedProjects(next);
+  };
+
+  const sendGChat = async () => {
+    if (!gChatWebhookUrl.trim()) return;
+    localStorage.setItem('gChatWebhookUrl', gChatWebhookUrl);
+    setIsSendingGChat(true);
+    setGChatStatus('');
+
+    try {
+      const activeProjects = localProjects.filter(p => p.stage !== 'Done' && p.stage !== 'On Hold' && p.isChurned !== true && p.isCompleted !== true && p.isOnHold !== true);
+      
+      const staleProjects = activeProjects.filter(p => {
+        let lastUpdateDate = p.stageStartDate ? new Date(p.stageStartDate) : null;
+        if (p.logs && p.logs.length > 0) {
+          const latestLog = p.logs.reduce((latest, log) => {
+            const logDate = new Date(log.updatedAt);
+            return logDate > latest ? logDate : latest;
+          }, new Date(0));
+          if (latestLog > (lastUpdateDate || new Date(0))) {
+            lastUpdateDate = latestLog;
+          }
+        }
+        const daysSinceLastUpdate = lastUpdateDate && isValid(lastUpdateDate) ? differenceInDays(new Date(), lastUpdateDate) : 0;
+        return daysSinceLastUpdate >= 7;
+      });
+
+      if (staleProjects.length === 0) {
+        throw new Error('No stale projects found'); // Or just send message saying "All projects are up to date!"
+      }
+
+      const text = `*Daily Project Summary*\nThere are ${staleProjects.length} stale projects that haven't been updated in 7+ days:\n\n${staleProjects.map(p => {
+        const pm = teamMembers.find(t => t.id === p.pmId)?.name || 'Needs assignment';
+        const fa = teamMembers.find(t => t.id === p.faId)?.name || 'Needs assignment';
+        return `• *${p.name}* (${pm} / ${fa})\n  Stage: _${p.stage}_`;
+      }).join('\n\n')}\n\n<https://ais-pre-xbxyal2d2d47mdrl7fnuvu-69030342303.us-west2.run.app|View in App>`;
+
+      // G Chat incoming webhook expects { text: "..." }
+      const response = await fetch(gChatWebhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to send to G Chat');
+      }
+
+      setGChatStatus('success');
+      setTimeout(() => {
+        setShowGChatModal(false);
+        setGChatStatus('');
+      }, 2000);
+    } catch (error) {
+      console.error(error);
+      setGChatStatus('error');
+    } finally {
+      setIsSendingGChat(false);
+    }
   };
 
   const STAGES = useMemo(() => {
@@ -676,7 +738,14 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             )}
             {isManager && (
               <div className="flex items-center">
-                <label className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded-l hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer border-r-0">
+                <button 
+                  onClick={() => setShowGChatModal(true)} 
+                  title="Send Daily Summary to G Chat"
+                  className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded-l hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors border-r-0"
+                >
+                  <MessageSquare size={14} className="text-emerald-500" /> Notify
+                </button>
+                <label className="flex items-center gap-1 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer border-r-0 border-l">
                   <Upload size={14} /> Import CSV
                   <input type="file" accept=".csv" className="hidden" onChange={handleFileUpload} />
                 </label>
@@ -1553,6 +1622,80 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                   className="px-4 py-2 text-sm font-bold bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg transition-colors shadow-sm shadow-cyan-600/20 disabled:opacity-50"
                 >
                   Confirm Change
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {showGChatModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-sm">
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md overflow-hidden border border-slate-200 dark:border-slate-800"
+            >
+              <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-emerald-50 dark:bg-emerald-900/10 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center text-emerald-600">
+                  <MessageSquare size={16} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-800 dark:text-white">Google Chat Summary</h3>
+                  <p className="text-[10px] text-slate-500 font-medium">Send daily stale project alerts</p>
+                </div>
+              </div>
+              
+              <div className="p-6 space-y-4">
+                {gChatStatus === 'success' && (
+                  <div className="bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-200 dark:border-emerald-800 text-emerald-600 text-xs p-3 rounded-lg flex items-center gap-2 font-medium">
+                    <CheckCircle2 size={16} /> Successfully sent to Google Chat!
+                  </div>
+                )}
+                {gChatStatus === 'error' && (
+                  <div className="bg-rose-50 dark:bg-rose-900/10 border border-rose-200 dark:border-rose-800 text-rose-600 text-xs p-3 rounded-lg flex items-center gap-2 font-medium">
+                    <AlertCircle size={16} /> Failed to send. Please check your Webhook URL.
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Incoming Webhook URL</label>
+                  <input 
+                    type="text" 
+                    value={gChatWebhookUrl}
+                    onChange={e => setGChatWebhookUrl(e.target.value)}
+                    placeholder="https://chat.googleapis.com/v1/spaces/..."
+                    className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs outline-none focus:border-emerald-500"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">Found in Space Settings &gt; Apps & Integrations &gt; Webhooks</p>
+                </div>
+
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-100 dark:border-slate-800">
+                  <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Message Preview</h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    A summary of all projects inside the "Stale" risk category (no updates in &gt;7 days) will be compiled and sent to your team immediately.
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2 bg-slate-50 dark:bg-slate-900/50">
+                <button 
+                  onClick={() => setShowGChatModal(false)} 
+                  className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={sendGChat} 
+                  disabled={!gChatWebhookUrl.trim() || isSendingGChat}
+                  className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                >
+                  {isSendingGChat ? (
+                    <><Loader2 size={14} className="animate-spin" /> Sending...</>
+                  ) : (
+                    <><MessageSquare size={14} /> Send Now</>
+                  )}
                 </button>
               </div>
             </motion.div>
