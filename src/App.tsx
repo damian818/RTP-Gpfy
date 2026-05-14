@@ -131,6 +131,10 @@ export default function App() {
     maxCapacity: 35,
     sandboxMode: false,
     gChatWebhookUrl: '',
+    nudgeWebhookUrl: '',
+    massiveNudgeWebhookUrl: '',
+    victoryWebhookUrl: '',
+    churnWebhookUrl: '',
     staleDays: 7,
     nudgeTemplate: '🔔 *Update Reminder:* {{ProjectName}}\n\nHey {{AssignedPM}} & {{AssignedFA}}, just a friendly nudge to provide a quick status update for *{{ProjectName}}*. It\'s currently in the _{{Stage}}_ stage.\n\n🔗 <{{AppURL}}|Open Resource Manager>',
     massiveNudgeTemplate: '🗓️ *Daily Project Health Check*\n\nWe found *{{StaleCount}}* projects that haven\'t received an update in more than {{StaleDays}} days. \n\n{{StaleList}}\n\n🚀 _"Clear communication is the bridge between confusion and clarity."_\n\n🔗 <{{AppURL}}|View all projects>',
@@ -1058,7 +1062,16 @@ export default function App() {
                         
                         <div className="grid grid-cols-1 gap-4">
                           <div className="space-y-1.5">
-                            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight">Individual Nudge</label>
+                            <div className="flex items-center justify-between">
+                              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight">Individual Nudge</label>
+                              <input 
+                                type="text"
+                                placeholder="Webhook URL..."
+                                value={userSettings.nudgeWebhookUrl || ''}
+                                onChange={e => setUserSettings({ ...userSettings, nudgeWebhookUrl: e.target.value })}
+                                className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded px-2 py-0.5 text-[10px] font-mono w-64 focus:border-cyan-500 outline-none"
+                              />
+                            </div>
                             <textarea 
                               rows={3}
                               value={userSettings.nudgeTemplate}
@@ -1067,7 +1080,16 @@ export default function App() {
                             />
                           </div>
                           <div className="space-y-1.5">
-                            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight">Daily Summary (Massive Nudge)</label>
+                            <div className="flex items-center justify-between">
+                              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight">Daily Summary (Massive Nudge)</label>
+                              <input 
+                                type="text"
+                                placeholder="Webhook URL..."
+                                value={userSettings.massiveNudgeWebhookUrl || ''}
+                                onChange={e => setUserSettings({ ...userSettings, massiveNudgeWebhookUrl: e.target.value })}
+                                className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded px-2 py-0.5 text-[10px] font-mono w-64 focus:border-cyan-500 outline-none"
+                              />
+                            </div>
                             <textarea 
                               rows={3}
                               value={userSettings.massiveNudgeTemplate}
@@ -1076,7 +1098,16 @@ export default function App() {
                             />
                           </div>
                           <div className="space-y-1.5">
-                            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight">Project Victory (Completed)</label>
+                            <div className="flex items-center justify-between">
+                              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight">Project Victory (Completed)</label>
+                              <input 
+                                type="text"
+                                placeholder="Webhook URL..."
+                                value={userSettings.victoryWebhookUrl || ''}
+                                onChange={e => setUserSettings({ ...userSettings, victoryWebhookUrl: e.target.value })}
+                                className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded px-2 py-0.5 text-[10px] font-mono w-64 focus:border-cyan-500 outline-none"
+                              />
+                            </div>
                             <textarea 
                               rows={4}
                               value={userSettings.victoryTemplate}
@@ -1085,7 +1116,16 @@ export default function App() {
                             />
                           </div>
                           <div className="space-y-1.5">
-                            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight">Churn Alert</label>
+                            <div className="flex items-center justify-between">
+                              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight">Churn Alert</label>
+                              <input 
+                                type="text"
+                                placeholder="Webhook URL..."
+                                value={userSettings.churnWebhookUrl || ''}
+                                onChange={e => setUserSettings({ ...userSettings, churnWebhookUrl: e.target.value })}
+                                className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded px-2 py-0.5 text-[10px] font-mono w-64 focus:border-cyan-500 outline-none"
+                              />
+                            </div>
                             <textarea 
                               rows={4}
                               value={userSettings.churnTemplate}

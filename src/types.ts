@@ -23,6 +23,10 @@ export interface UserSettings {
   maxCapacity: number;
   sandboxMode: boolean;
   gChatWebhookUrl?: string;
+  nudgeWebhookUrl?: string;
+  massiveNudgeWebhookUrl?: string;
+  victoryWebhookUrl?: string;
+  churnWebhookUrl?: string;
   staleDays: number;
   nudgeTemplate: string;
   massiveNudgeTemplate: string;

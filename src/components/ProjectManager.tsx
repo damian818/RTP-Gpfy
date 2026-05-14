@@ -242,7 +242,10 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         .replace(/{{StaleList}}/g, staleList)
         .replace(/{{AppURL}}/g, window.location.origin);
 
-      const response = await fetch(gChatWebhookUrl, {
+      const webhook = userSettings.massiveNudgeWebhookUrl || gChatWebhookUrl;
+      if (!webhook) throw new Error('Webhook not configured');
+
+      const response = await fetch(webhook, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),
@@ -264,7 +267,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   };
 
   const handleNotifyProject = async (p: Project) => {
-    if (!gChatWebhookUrl || notifyingProjectId) return;
+    const webhook = userSettings.nudgeWebhookUrl || userSettings.gChatWebhookUrl;
+    if (!webhook || notifyingProjectId) return;
     setNotifyingProjectId(p.id);
     try {
       const defaultTemplate = "*Project Update Request*\nAttention {{AssignedPM}} & {{AssignedFA}}: Please provide an update for project *{{ProjectName}}*.\nStage: _{{Stage}}_\n<{{AppURL}}|View in Resource Manager>";
@@ -272,7 +276,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       
       const text = replaceVariables(template, p);
 
-      const response = await fetch(gChatWebhookUrl, {
+      const response = await fetch(webhook, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),
@@ -683,11 +687,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       return lp;
     }));
 
-    if (isChurning && gChatWebhookUrl && userSettings.churnTemplate) {
+    if (isChurning && (userSettings.churnWebhookUrl || gChatWebhookUrl) && userSettings.churnTemplate) {
       try {
+        const webhook = userSettings.churnWebhookUrl || gChatWebhookUrl;
         const aiMagic = await generateProjectSummary(p.name, 'Churn', undefined, p.logs);
         const text = replaceVariables(userSettings.churnTemplate, { ...p, isChurned: true, stage: 'Churned' as any }, aiMagic);
-        await fetch(gChatWebhookUrl, {
+        await fetch(webhook!, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text }),
@@ -748,8 +753,9 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       return lp;
     }));
 
-    if (isCompleting && gChatWebhookUrl && userSettings.victoryTemplate) {
+    if (isCompleting && (userSettings.victoryWebhookUrl || gChatWebhookUrl) && userSettings.victoryTemplate) {
       try {
+        const webhook = userSettings.victoryWebhookUrl || gChatWebhookUrl;
         const totalWeeks = p.history?.reduce((acc: number, h: any) => {
           if (h.startedAt && h.completedAt) {
             return acc + differenceInWeeks(new Date(h.completedAt), new Date(h.startedAt));
@@ -758,7 +764,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         }, 0) || 0;
         const aiMagic = await generateProjectSummary(p.name, 'Victory', totalWeeks, p.logs);
         const text = replaceVariables(userSettings.victoryTemplate, { ...p, isCompleted: true, stage: 'Done' as any }, aiMagic);
-        await fetch(gChatWebhookUrl, {
+        await fetch(webhook!, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text }),
