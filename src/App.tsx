@@ -134,7 +134,7 @@ export default function App() {
     staleDays: 7,
     nudgeTemplate: '🔔 *Update Reminder:* {{ProjectName}}\n\nHey {{AssignedPM}} & {{AssignedFA}}, just a friendly nudge to provide a quick status update for *{{ProjectName}}*. It\'s currently in the _{{Stage}}_ stage.\n\n🔗 <{{AppURL}}|Open Resource Manager>',
     massiveNudgeTemplate: '🗓️ *Daily Project Health Check*\n\nWe found *{{StaleCount}}* projects that haven\'t received an update in more than {{StaleDays}} days. \n\n{{StaleList}}\n\n🚀 _"Clear communication is the bridge between confusion and clarity."_\n\n🔗 <{{AppURL}}|View all projects>',
-    victoryTemplate: '🎉 *VICTORY:* {{ProjectName}} is Complete! 🏆\n\nHuge congrats to the project team: {{AssignedPM}} & {{AssignedFA}}! \n\n*Project Stats:* \n⏱️ Duration: {{Duration}}\n📍 Final Stage: {{Stage}}\n\n✨ *AI Journey Retrospective:* \n{{AIMagic}}\n\nGreat job everyone! 🎊',
+    victoryTemplate: '🎉 *VICTORY:* {{ProjectName}} is Complete! 🏆\n\nHuge congrats to the project team: {{AssignedPM}} & {{AssignedFA}}! \n\n*Project Stats:* \n⏱️ Duration: {{Duration}}\n📍 Final Stage: {{Stage}}\n📊 Efficiency: {{Efficiency}}\n\n✨ *AI Journey Retrospective:* \n{{AIMagic}}\n\nGreat job everyone! 🎊',
     churnTemplate: '📉 *Project Update:* {{ProjectName}} (Churned)\n\nProject *{{ProjectName}}* has been marked as churned. We want to acknowledge the dedicated efforts of {{AssignedPM}} and {{AssignedFA}} throughout this project.\n\n🔍 *AI Retrospective:* \n{{AIMagic}}\n\nLet\'s take these learnings forward to our next mission. 💪'
   };
 
@@ -1054,7 +1054,7 @@ export default function App() {
 
                       <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
                         <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Notification Templates</h4>
-                        <p className="text-[10px] text-slate-400">Available variables: <code className="text-cyan-500">{"{{AssignedPM}}"}</code>, <code className="text-cyan-500">{"{{AssignedFA}}"}</code>, <code className="text-cyan-500">{"{{ProjectName}}"}</code>, <code className="text-cyan-500">{"{{Stage}}"}</code>, <code className="text-cyan-500">{"{{Duration}}"}</code>, <code className="text-cyan-500">{"{{AppURL}}"}</code>, <code className="text-cyan-500">{"{{AIMagic}}"}</code>, <code className="text-cyan-500">{"{{StaleCount}}"}</code>, <code className="text-cyan-500">{"{{StaleDays}}"}</code>, <code className="text-cyan-500">{"{{StaleList}}"}</code></p>
+                        <p className="text-[10px] text-slate-400">Available variables: <code className="text-cyan-500">{"{{AssignedPM}}"}</code>, <code className="text-cyan-500">{"{{AssignedFA}}"}</code>, <code className="text-cyan-500">{"{{ProjectName}}"}</code>, <code className="text-cyan-500">{"{{Stage}}"}</code>, <code className="text-cyan-500">{"{{Duration}}"}</code>, <code className="text-cyan-500">{"{{Efficiency}}"}</code>, <code className="text-cyan-500">{"{{AppURL}}"}</code>, <code className="text-cyan-500">{"{{AIMagic}}"}</code>, <code className="text-cyan-500">{"{{StaleCount}}"}</code>, <code className="text-cyan-500">{"{{StaleDays}}"}</code>, <code className="text-cyan-500">{"{{StaleList}}"}</code></p>
                         
                         <div className="grid grid-cols-1 gap-4">
                           <div className="space-y-1.5">

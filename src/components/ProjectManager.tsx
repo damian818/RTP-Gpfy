@@ -160,18 +160,43 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     const pmTag = pmObj?.gChatUserId ? `<users/${pmObj.gChatUserId}>` : (pmObj?.name || 'PM');
     const faTag = faObj?.gChatUserId ? `<users/${faObj.gChatUserId}>` : (faObj?.name || 'FA');
     
-    // Duration
+    // Duration calculation for current stage or total
     const startDate = p.stageStartDate ? new Date(p.stageStartDate) : null;
-    const durationWeeks = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
+    const currentDurationWeeks = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
+
+    // Efficiency logic
+    let efficiencyMsg = "No duration data";
+    if (p.history && p.history.length > 0) {
+      let actualTotal = 0;
+      let standardTotal = 0;
+      p.history.forEach(h => {
+        if (h.startedAt && h.completedAt) {
+          const actual = differenceInWeeks(new Date(h.completedAt), new Date(h.startedAt));
+          actualTotal += actual;
+          const std = matrix.find(m => m.stageName.trim() === h.stage.trim())?.durationWeeks || 0;
+          standardTotal += std;
+        }
+      });
+      if (standardTotal > 0) {
+        const diff = standardTotal - actualTotal;
+        if (diff > 0) efficiencyMsg = `🚀 *Ahead of schedule!* (Completed ${diff} weeks faster than standard)`;
+        else if (diff < 0) efficiencyMsg = `⚠️ *Delayed.* (Took ${Math.abs(diff)} weeks longer than standard)`;
+        else efficiencyMsg = "✅ *On track.* (Completed exactly as per standard)";
+      }
+    }
 
     return template
       .replace(/{{ProjectName}}/g, p.name)
       .replace(/{{AssignedPM}}/g, pmTag)
       .replace(/{{AssignedFA}}/g, faTag)
       .replace(/{{Stage}}/g, p.stage)
-      .replace(/{{Duration}}/g, `${durationWeeks} weeks`)
+      .replace(/{{Duration}}/g, `${currentDurationWeeks} weeks`)
+      .replace(/{{Efficiency}}/g, efficiencyMsg)
       .replace(/{{AIMagic}}/g, aiMagic || 'AI summary unavailable')
-      .replace(/{{AppURL}}/g, window.location.origin);
+      .replace(/{{AppURL}}/g, window.location.origin)
+      .replace(/{{StaleCount}}/g, '0') // Fallbacks for massive variables just in case
+      .replace(/{{StaleDays}}/g, '0')
+      .replace(/{{StaleList}}/g, '');
   };
 
   const sendGChat = async () => {
@@ -623,29 +648,30 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   };
 
   const handleChurn = async (id: string) => {
-    let projectToNotify: Project | null = null;
-    setLocalProjects(prev => prev.map(p => {
-      if (p.id === id) {
-        const isChurning = !p.isChurned;
-        
-        let targetStage: StageName = p.stage;
-        let preChurnStage = p.preChurnStage;
+    const p = localProjects.find(lp => lp.id === id);
+    if (!p) return;
+
+    const isChurning = !p.isChurned;
+    
+    setLocalProjects(prev => prev.map(lp => {
+      if (lp.id === id) {
+        let targetStage: StageName = lp.stage;
+        let preChurnStage = lp.preChurnStage;
 
         if (isChurning) {
-          preChurnStage = p.stage;
+          preChurnStage = lp.stage;
           targetStage = 'Churned' as any;
-          projectToNotify = { ...p, isChurned: true, stage: 'Churned' as any };
         } else {
-          if (p.preChurnStage && p.preChurnStage !== 'Churned') {
-            targetStage = p.preChurnStage;
+          if (lp.preChurnStage && lp.preChurnStage !== 'Churned') {
+            targetStage = lp.preChurnStage;
           } else {
-            const lastActive = p.history?.slice().reverse().find(h => h.stage !== 'Churned' && h.stage !== 'Done' && h.stage !== 'On Hold');
+            const lastActive = lp.history?.slice().reverse().find(h => h.stage !== 'Churned' && h.stage !== 'Done' && h.stage !== 'On Hold');
             targetStage = lastActive ? lastActive.stage : 'Initial' as any;
           }
         }
 
         return { 
-          ...p, 
+          ...lp, 
           isChurned: isChurning,
           isCompleted: false,
           isOnHold: false,
@@ -654,13 +680,13 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           stageStartDate: new Date().toISOString()
         };
       }
-      return p;
+      return lp;
     }));
 
-    if (projectToNotify && gChatWebhookUrl && userSettings.churnTemplate) {
+    if (isChurning && gChatWebhookUrl && userSettings.churnTemplate) {
       try {
-        const aiMagic = await generateProjectSummary((projectToNotify as Project).name, 'Churn', undefined, (projectToNotify as Project).logs);
-        const text = replaceVariables(userSettings.churnTemplate, projectToNotify as Project, aiMagic);
+        const aiMagic = await generateProjectSummary(p.name, 'Churn', undefined, p.logs);
+        const text = replaceVariables(userSettings.churnTemplate, { ...p, isChurned: true, stage: 'Churned' as any }, aiMagic);
         await fetch(gChatWebhookUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -674,46 +700,42 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   };
 
   const handleComplete = async (id: string) => {
-    let projectToNotify: Project | null = null;
-    setLocalProjects(prev => prev.map(p => {
-      if (p.id === id) {
-        const isCompleting = !p.isCompleted;
+    const p = localProjects.find(lp => lp.id === id);
+    if (!p) return;
+
+    const isCompleting = !p.isCompleted;
+
+    setLocalProjects(prev => prev.map(lp => {
+      if (lp.id === id) {
+        let targetStage: StageName = lp.stage;
+        let preCompleteStage = lp.preCompleteStage;
         
-        let targetStage: StageName = p.stage;
-        let preCompleteStage = p.preCompleteStage;
-        
-        let history = p.history ? [...p.history] : [];
+        let history = lp.history ? [...lp.history] : [];
         const now = new Date().toISOString();
 
         if (isCompleting) {
-          preCompleteStage = p.stage;
+          preCompleteStage = lp.stage;
           targetStage = 'Done' as any;
           
-          // Close current stage in history
-          const lastHistoryIdx = history.findIndex(h => h.stage === p.stage && !h.completedAt);
+          const lastHistoryIdx = history.findIndex(h => h.stage === lp.stage && !h.completedAt);
           if (lastHistoryIdx > -1) {
             history = history.map((h, i) => i === lastHistoryIdx ? { ...h, completedAt: now } : h);
           } else {
-            // If not found (maybe initial load), add it closed
-            history = [...history, { stage: p.stage, startedAt: p.stageStartDate, completedAt: now }];
+            history = [...history, { stage: lp.stage, startedAt: lp.stageStartDate, completedAt: now }];
           }
           
-          // Add 'Done' stage and mark it completed for final completion date Reference
           history = [...history, { stage: 'Done', startedAt: now, completedAt: now }];
-          projectToNotify = { ...p, isCompleted: true, stage: 'Done' as any, history };
         } else {
-          if (p.preCompleteStage && p.preCompleteStage !== 'Done') {
-            targetStage = p.preCompleteStage;
+          if (lp.preCompleteStage && lp.preCompleteStage !== 'Done') {
+            targetStage = lp.preCompleteStage;
           } else {
             targetStage = 'Initial' as any;
           }
-          
-          // Add newly resumed stage to history
           history = [...history, { stage: targetStage, startedAt: now }];
         }
 
         return { 
-          ...p, 
+          ...lp, 
           isCompleted: isCompleting,
           isChurned: false,
           isOnHold: false,
@@ -723,19 +745,19 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           history
         };
       }
-      return p;
+      return lp;
     }));
 
-    if (projectToNotify && gChatWebhookUrl && userSettings.victoryTemplate) {
+    if (isCompleting && gChatWebhookUrl && userSettings.victoryTemplate) {
       try {
-        const totalWeeks = (projectToNotify as Project).history?.reduce((acc: number, h: any) => {
+        const totalWeeks = p.history?.reduce((acc: number, h: any) => {
           if (h.startedAt && h.completedAt) {
             return acc + differenceInWeeks(new Date(h.completedAt), new Date(h.startedAt));
           }
           return acc;
         }, 0) || 0;
-        const aiMagic = await generateProjectSummary((projectToNotify as Project).name, 'Victory', totalWeeks, (projectToNotify as Project).logs);
-        const text = replaceVariables(userSettings.victoryTemplate, projectToNotify as Project, aiMagic);
+        const aiMagic = await generateProjectSummary(p.name, 'Victory', totalWeeks, p.logs);
+        const text = replaceVariables(userSettings.victoryTemplate, { ...p, isCompleted: true, stage: 'Done' as any }, aiMagic);
         await fetch(gChatWebhookUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

@@ -21,9 +21,11 @@ export async function generateProjectSummary(projectName: string, status: 'Victo
   const situationHistory = logs.filter(l => l.type === 'CurrentSituation').map(l => `- Update: ${l.newValue}`).join('\n');
 
   const systemInstruction = `You are an AI assistant for a project resource tracker. 
-  Your goal is to generate a "${status}" message for a project. 
-  ${status === 'Victory' ? 'Celebrate the success of the team and mentions their resilience.' : 'Share the news of the churn with empathy and acknowledge the team\'s hard work.'} 
-  Keep it concise (1-2 paragraphs), professional, and warm.`;
+  Your goal is to generate a "${status}" summary for a project. 
+  - Keep it very concise (3-5 short bullet points).
+  - Do NOT include a subject line or title.
+  - ${status === 'Victory' ? 'Highlight key milestones and team resilience.' : 'Empathize with the churn while acknowledging effort.'}
+  - Focus on the journey and evolution of the project.`;
 
   const prompt = `
   Project Name: ${projectName}
