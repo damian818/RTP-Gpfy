@@ -125,14 +125,15 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       if (event.data?.type === 'OAUTH_AUTH_SUCCESS' && event.data.code) {
         setIsSyncingGChat(true);
         try {
-           const tokenResponse = await fetch('/api/auth/google/token', {
+           const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: new URLSearchParams({
                  code: event.data.code,
                  client_id: googleClientId,
                  client_secret: googleClientSecret,
-                 redirect_uri: `${window.location.origin}/oauth-callback`
+                 redirect_uri: `${window.location.origin}/oauth-callback.html`,
+                 grant_type: 'authorization_code'
               })
            });
            const data = await tokenResponse.json();
@@ -221,7 +222,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
     const normalizedSpaceId = spaceId.startsWith('spaces/') ? spaceId : `spaces/${spaceId}`;
     setPendingSpaceId(normalizedSpaceId);
 
-    const redirectUri = `${window.location.origin}/oauth-callback`;
+    const redirectUri = `${window.location.origin}/oauth-callback.html`;
     const params = new URLSearchParams({
       client_id: googleClientId,
       redirect_uri: redirectUri,
@@ -695,7 +696,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                 <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700/50 p-3 rounded-lg text-xs text-yellow-800 dark:text-yellow-400">
                   <ul className="list-disc pl-4 space-y-1">
                     <li>Create OAuth 2.0 Credentials in GCP Console.</li>
-                    <li>Add <strong>{window.location.origin}/oauth-callback</strong> to Authorized redirect URIs.</li>
+                    <li>Add <strong>{window.location.origin}/oauth-callback.html</strong> to Authorized redirect URIs.</li>
                     <li>Add <strong>https://www.googleapis.com/auth/chat.memberships.readonly</strong> to Scopes.</li>
                   </ul>
                 </div>
