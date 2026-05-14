@@ -223,31 +223,63 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
 
         console.log("Local team before sync:", localTeam);
 
-        const updatedTeam = localTeam.map((member) => {
-          const mName = (member.name || '').toLowerCase();
-          const mEmail = (member.email || '').toLowerCase();
-          const emailPrefix = mEmail ? mEmail.split('@')[0] : '';
+        const usedChatIds = new Set<string>();
+        // Initialize updatedTeam with current localTeam values
+        let updatedTeam = localTeam.map(m => ({ ...m }));
+        let updatedCount = 0;
 
+        // Step 1: Exact matches (Email or Name)
+        allMemberships.forEach((m: any) => {
+          if (m.member?.type !== 'HUMAN') return;
+          const dName = (m.member?.displayName || '').toLowerCase().trim();
+          const dEmail = (m.member?.email || '').toLowerCase().trim();
+          const numericId = m.member?.name?.replace('users/', '');
+          if (!numericId) return;
+
+          const teamIndex = updatedTeam.findIndex(member => {
+            const mName = (member.name || '').toLowerCase().trim();
+            const mEmail = (member.email || '').toLowerCase().trim();
+            return (dEmail && mEmail && dEmail === mEmail) || (dName && mName && dName === mName);
+          });
+
+          if (teamIndex !== -1 && !usedChatIds.has(numericId)) {
+            if (updatedTeam[teamIndex].gChatUserId !== numericId) {
+              updatedTeam[teamIndex].gChatUserId = numericId;
+              updatedCount++;
+            }
+            usedChatIds.add(numericId);
+          }
+        });
+
+        // Step 2: Partial matches for remaining
+        updatedTeam = updatedTeam.map((member) => {
+          if (member.gChatUserId) return member;
+
+          const mName = (member.name || '').toLowerCase().trim();
+          const mEmail = (member.email || '').toLowerCase().trim();
+          const emailPrefix = mEmail ? mEmail.split('@')[0] : '';
+          
           const match = allMemberships.find((m: any) => {
-            if (m.member?.type !== 'HUMAN') return false;
-            const dName = (m.member?.displayName || '').toLowerCase();
-            const dEmail = (m.member?.email || '').toLowerCase();
+            const numericId = m.member?.name?.replace('users/', '');
+            if (m.member?.type !== 'HUMAN' || !numericId || usedChatIds.has(numericId)) return false;
             
-            if (dEmail && mEmail && dEmail === mEmail) return true;
-            if (mName && dName && dName === mName) return true;
-            if (mName && dName && dName.includes(mName)) return true;
-            if (mEmail && dName && dName.includes(mEmail)) return true;
-            if (emailPrefix && dName && dName.includes(emailPrefix)) return true;
+            const dName = (m.member?.displayName || '').toLowerCase().trim();
+            const dNameWords = dName.split(/\s+/);
+            
+            // Full word match for name
+            if (mName && dNameWords.includes(mName)) return true;
+            // Email prefix match (if reasonably long)
+            if (emailPrefix && emailPrefix.length >= 3 && dNameWords.includes(emailPrefix)) return true;
+            if (mEmail && dName.includes(mEmail)) return true;
             
             return false;
           });
 
           if (match && match.member?.name) {
             const numericId = match.member.name.replace('users/', '');
-            if (member.gChatUserId !== numericId) {
-              updatedCount++;
-              return { ...member, gChatUserId: numericId };
-            }
+            updatedCount++;
+            usedChatIds.add(numericId);
+            return { ...member, gChatUserId: numericId };
           }
           return member;
         });
