@@ -189,6 +189,38 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       
       if (allMemberships.length > 0) {
         console.log("Fetched memberships from GChat:", allMemberships);
+
+        // Try to enrich memberships with actual user profiles if missing displayName
+        for (let i = 0; i < allMemberships.length; i++) {
+          const m = allMemberships[i];
+          if (m.member?.type === 'HUMAN' && (!m.member?.displayName || !m.member?.email) && m.member?.name) {
+             const numericId = m.member.name.replace('users/', '');
+             try {
+                const uRes = await fetch(`https://people.googleapis.com/v1/people/${numericId}?personFields=names,emailAddresses`, {
+                  headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (uRes.ok) {
+                   const uData = await uRes.json();
+                   if (uData.names?.[0]?.displayName) m.member.displayName = uData.names[0].displayName;
+                   if (uData.emailAddresses?.[0]?.value) m.member.email = uData.emailAddresses[0].value;
+                   console.log(`Enriched member ${m.member.name} via People API:`, uData);
+                } else {
+                   const dirRes = await fetch(`https://admin.googleapis.com/admin/directory/v1/users/${numericId}`, {
+                      headers: { 'Authorization': `Bearer ${token}` }
+                   });
+                   if (dirRes.ok) {
+                      const dirData = await dirRes.json();
+                      if (dirData.name?.fullName) m.member.displayName = dirData.name.fullName;
+                      if (dirData.primaryEmail) m.member.email = dirData.primaryEmail;
+                      console.log(`Enriched member ${m.member.name} via Directory API:`, dirData);
+                   }
+                }
+             } catch (e) {
+                console.error('Failed to fetch user specifics from People/Directory API', e);
+             }
+          }
+        }
+
         console.log("Local team before sync:", localTeam);
 
         const updatedTeam = localTeam.map((member) => {
@@ -199,7 +231,9 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           const match = allMemberships.find((m: any) => {
             if (m.member?.type !== 'HUMAN') return false;
             const dName = (m.member?.displayName || '').toLowerCase();
+            const dEmail = (m.member?.email || '').toLowerCase();
             
+            if (dEmail && mEmail && dEmail === mEmail) return true;
             if (mName && dName && dName === mName) return true;
             if (mName && dName && dName.includes(mName)) return true;
             if (mEmail && dName && dName.includes(mEmail)) return true;
@@ -258,7 +292,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       client_id: googleClientId,
       redirect_uri: redirectUri,
       response_type: 'code',
-      scope: 'https://www.googleapis.com/auth/chat.memberships.readonly https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email',
+      scope: 'https://www.googleapis.com/auth/chat.memberships.readonly https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/admin.directory.user.readonly',
       access_type: 'offline',
       prompt: 'consent'
     });
@@ -728,7 +762,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                   <ul className="list-disc pl-4 space-y-1">
                     <li>Create OAuth 2.0 Credentials in GCP Console.</li>
                     <li>Add <strong>{window.location.origin}/oauth-callback.html</strong> to Authorized redirect URIs.</li>
-                    <li>Add <strong>https://www.googleapis.com/auth/chat.memberships.readonly</strong>, <strong>https://www.googleapis.com/auth/userinfo.profile</strong>, and <strong>https://www.googleapis.com/auth/userinfo.email</strong> to Scopes.</li>
+                    <li>Add the following to Scopes: <strong>.../auth/chat.memberships.readonly</strong>, <strong>.../auth/userinfo.profile</strong>, <strong>.../auth/userinfo.email</strong>, and <strong>.../auth/admin.directory.user.readonly</strong>. Ensure Admin SDK API and Google People API are enabled.</li>
                     <li className="mt-2 text-red-600 dark:text-red-400 font-bold">Important: You MUST configure the "Google Chat API" in GCP Console by filling out the "Configuration" tab (App name, Avatar URL, etc.). Set "Interactive features" to OFF if not building a bot. Google requires this for ANY Chat API access.</li>
                   </ul>
                 </div>
