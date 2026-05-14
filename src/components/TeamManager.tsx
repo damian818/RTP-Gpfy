@@ -4,6 +4,8 @@ import { Plus, Trash2, Save, AlertCircle, Loader2, Search, Upload, Download, Shi
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
+import { supabase } from '../lib/supabase';
+
 export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembers: TeamMember[], onUpdateTeam: (t: TeamMember[]) => void, isSaving?: boolean }) {
   const [localTeam, setLocalTeam] = useState<TeamMember[]>(teamMembers);
 
@@ -193,7 +195,9 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
         // --- Fetch Organization Directory for enrichment ---
         let directoryMap: Record<string, { email: string, name: string }> = {};
         try {
-          const domain = auth.currentUser?.email?.split('@')[1];
+          const { data: { session } } = await supabase.auth.getSession();
+          const userEmail = session?.user?.email;
+          const domain = userEmail?.split('@')[1];
           if (domain) {
             // Attempt to fetch domain users (Admin SDK)
             const dirRes = await fetch(`https://admin.googleapis.com/admin/directory/v1/users?domain=${domain}&maxResults=500&viewType=domain_public`, {
@@ -207,7 +211,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                   name: (u.name?.fullName || '').toLowerCase()
                 };
               });
-              console.log("Fetched organization directory:", dirData.users?.length, "users found.");
+              console.log(`Fetched organization directory: ${dirData.users?.length} users found. Map keys:`, Object.keys(directoryMap).slice(0, 5));
             }
           }
         } catch (e) {
@@ -238,7 +242,11 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           }
         }
 
-        console.log("Local team before sync:", localTeam);
+        console.log("Enriched memberships:", allMemberships.map(m => ({ 
+          name: m.member?.name, 
+          displayName: m.member?.displayName, 
+          email: m.member?.email 
+        })));
 
         const usedChatIds = new Set<string>();
         let updatedCount = 0;
@@ -263,23 +271,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           }
         });
 
-        // Pass 2: Exact Name
-        allMemberships.forEach((m: any) => {
-          const numericId = m.member?.name?.replace('users/', '');
-          if (m.member?.type !== 'HUMAN' || usedChatIds.has(numericId)) return;
-          
-          const dName = (m.member.displayName || '').toLowerCase().trim();
-          if (!dName) return;
-
-          const teamMember = workingTeam.find(tm => (tm.name || '').toLowerCase().trim() === dName && !tm.gChatUserId);
-          if (teamMember) {
-            teamMember.gChatUserId = numericId;
-            updatedCount++;
-            usedChatIds.add(numericId);
-          }
-        });
-
-        // Pass 3: Fuzzy / Partial
+        // Pass 2: Exact Name or First/Last match
         allMemberships.forEach((m: any) => {
           const numericId = m.member?.name?.replace('users/', '');
           if (m.member?.type !== 'HUMAN' || usedChatIds.has(numericId)) return;
@@ -290,9 +282,36 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           const teamMember = workingTeam.find(tm => {
             if (tm.gChatUserId) return false;
             const tmName = (tm.name || '').toLowerCase().trim();
+            return tmName === dName;
+          });
+
+          if (teamMember) {
+            teamMember.gChatUserId = numericId;
+            updatedCount++;
+            usedChatIds.add(numericId);
+          }
+        });
+
+        // Pass 3: Fuzzy / Partial / Words
+        allMemberships.forEach((m: any) => {
+          const numericId = m.member?.name?.replace('users/', '');
+          if (m.member?.type !== 'HUMAN' || usedChatIds.has(numericId)) return;
+          
+          const dName = (m.member.displayName || '').toLowerCase().trim();
+          const dWords = dName.split(/\s+/).filter(w => w.length > 2);
+          if (dWords.length === 0) return;
+
+          const teamMember = workingTeam.find(tm => {
+            if (tm.gChatUserId) return false;
+            const tmName = (tm.name || '').toLowerCase().trim();
+            const tmWords = tmName.split(/\s+/).filter(w => w.length > 2);
             const tmEmailPrefix = (tm.email || '').split('@')[0].toLowerCase();
-            return (tmName.length > 3 && dName.includes(tmName)) || 
-                   (tmEmailPrefix.length > 3 && dName.includes(tmEmailPrefix));
+
+            // Word overlap check
+            const hasWordOverlap = tmWords.some(w => dWords.includes(w));
+            const hasEmailMatch = tmEmailPrefix.length > 2 && dName.includes(tmEmailPrefix);
+            
+            return hasWordOverlap || hasEmailMatch;
           });
 
           if (teamMember) {
