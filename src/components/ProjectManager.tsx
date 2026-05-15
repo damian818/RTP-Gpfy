@@ -431,31 +431,29 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         const currentMemberName = teamMembers.find(m => m.id === currentMemberId)?.name || 'System';
 
         if (field === 'stageStartDate') {
-          let minDate = p.projectStartDate ? new Date(p.projectStartDate) : new Date(0);
-          const currentStageIdx = history.findIndex(h => h.stage === p.stage && !h.completedAt);
-          if (currentStageIdx > 0) {
-            const prevStage = history[currentStageIdx - 1];
-            if (prevStage.completedAt && new Date(prevStage.completedAt) > minDate) {
-              minDate = new Date(prevStage.completedAt);
-            }
-          }
-          
           let updatedValue = value;
-          if (value) {
-            const valDate = new Date(value);
-            // If projectStartDate is not defined and we are at the first stage, allow moving anywhere
-            if (!p.projectStartDate && currentStageIdx === 0) {
-              minDate = new Date(0);
+          const valDate = value ? new Date(value) : null;
+          let newProjectStartDate = p.projectStartDate;
+
+          const currentStageIdx = history.findIndex(h => h.stage === p.stage && !h.completedAt);
+          
+          if (valDate) {
+            if (currentStageIdx > 0) {
+              const prevStage = history[currentStageIdx - 1];
+              if (prevStage.completedAt && new Date(prevStage.completedAt) > valDate) {
+                history[currentStageIdx - 1] = { ...prevStage, completedAt: updatedValue, updatedBy: currentMemberName };
+              }
             }
-            if (valDate < minDate) {
-              updatedValue = minDate.toISOString();
+            if (!p.projectStartDate || new Date(p.projectStartDate) > valDate) {
+              newProjectStartDate = updatedValue;
             }
           }
           
           if (currentStageIdx > -1 && updatedValue) {
-            history = history.map((h, i) => i === currentStageIdx ? { ...h, startedAt: updatedValue, updatedBy: currentMemberName } : h);
+             history[currentStageIdx] = { ...history[currentStageIdx], startedAt: updatedValue, updatedBy: currentMemberName };
           }
-          return { ...p, stageStartDate: updatedValue, history, ...( (currentStageIdx === 0 && !p.projectStartDate) || (value && new Date(value) < new Date(p.projectStartDate || new Date().toISOString())) ? { projectStartDate: updatedValue } : {} ) };
+          
+          return { ...p, stageStartDate: updatedValue, history, projectStartDate: newProjectStartDate };
         }
 
         if (field === 'stage' && p.stage !== value) {
