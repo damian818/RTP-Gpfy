@@ -431,10 +431,16 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         const currentMemberName = teamMembers.find(m => m.id === currentMemberId)?.name || 'System';
 
         if (field === 'stageStartDate') {
+          if (!p.projectStartDate) {
+            setError(`Please set the "Project Started" date in the history panel before modifying the current stage start date.`);
+            return p;
+          }
+
           let updatedValue = value;
           const valDate = value ? new Date(value) : null;
           let newProjectStartDate = p.projectStartDate;
 
+          let history = p.history ? [...p.history] : [];
           const currentStageIdx = history.findIndex(h => h.stage === p.stage && !h.completedAt);
           
           if (valDate) {
@@ -444,8 +450,9 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                 history[currentStageIdx - 1] = { ...prevStage, completedAt: updatedValue, updatedBy: currentMemberName };
               }
             }
-            if (!p.projectStartDate || new Date(p.projectStartDate) > valDate) {
-              newProjectStartDate = updatedValue;
+            if (new Date(p.projectStartDate) > valDate) {
+              setError(`Stage Start Date cannot be earlier than the Project Start Date.`);
+              return p;
             }
           }
           
@@ -1498,14 +1505,16 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                             <button 
                               onClick={() => handleComplete(p.id)} 
                               title={p.isCompleted ? "Reopen Project" : "Mark as Done"}
+                              disabled={isGeneratingNotification === p.id}
                               className={cn(
                                 "p-1 rounded transition-colors",
                                 p.isCompleted 
                                   ? "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/10" 
-                                  : "hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/10"
+                                  : "hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/10",
+                                isGeneratingNotification === p.id && "opacity-50 cursor-not-allowed animate-pulse"
                               )}
                             >
-                              <CheckCircle2 size={14} />
+                              {isGeneratingNotification === p.id ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
                             </button>
                             <button 
                               onClick={() => handleOnHold(p.id)} 
@@ -1522,14 +1531,16 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                             <button 
                               onClick={() => handleChurn(p.id)} 
                               title={p.isChurned ? "Unchurn Project" : "Churn Project (Move to History)"}
+                              disabled={isGeneratingNotification === p.id}
                               className={cn(
                                 "p-1 rounded transition-colors",
                                 p.isChurned 
                                   ? "text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-500/10" 
-                                  : "hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-500/10"
+                                  : "hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-500/10",
+                                isGeneratingNotification === p.id && "opacity-50 cursor-not-allowed animate-pulse"
                               )}
                             >
-                              <ZapOff size={14} />
+                              {isGeneratingNotification === p.id ? <Loader2 size={14} className="animate-spin" /> : <ZapOff size={14} />}
                             </button>
                           </>
                         )}
