@@ -352,22 +352,20 @@ export default function App() {
         setMatrix(filteredMatrix);
         setHistory(data.history || []);
 
-        // Load settings from Supabase (preferred) or localStorage (fallback)
-        if (user?.email) {
-          try {
-            const dbSettings = await api.getUserSettings(user.email);
-            if (dbSettings) {
-              applySettings(dbSettings);
-            } else {
-              // Fallback to localStorage
-              const savedSettings = localStorage.getItem(`settings_${user.email}`);
-              if (savedSettings) {
-                applySettings(JSON.parse(savedSettings));
-              }
+        // Load global settings from Supabase
+        try {
+          const dbSettings = await api.getGlobalSettings();
+          if (dbSettings) {
+            applySettings(dbSettings);
+          } else {
+            // Fallback to local storage if global isn't fetched
+            const savedSettings = localStorage.getItem('global_settings');
+            if (savedSettings) {
+              applySettings(JSON.parse(savedSettings));
             }
-          } catch (err) {
-            console.error('Failed to load DB settings:', err);
           }
+        } catch (err) {
+          console.error('Failed to load global settings:', err);
         }
 
         // Important: set isFirstLoad to false AFTER data is set to avoid immediate auto-save
@@ -439,11 +437,10 @@ export default function App() {
   };
 
   const handleSaveSettings = async () => {
-    if (!user?.email) return;
     setIsSettingsSaving(true);
     try {
-      await api.saveUserSettings(user.email, userSettings);
-      localStorage.setItem(`settings_${user.email}`, JSON.stringify(userSettings));
+      await api.saveGlobalSettings(userSettings);
+      localStorage.setItem('global_settings', JSON.stringify(userSettings));
       setSettingsSaveSuccess(true);
       setTimeout(() => setSettingsSaveSuccess(false), 3000);
     } catch (err) {

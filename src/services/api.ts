@@ -107,5 +107,13 @@ export const api = {
       console.error('Save Settings Error:', error);
       return false;
     }
+  },
+
+  async getGlobalSettings(): Promise<UserSettings | null> {
+    return this.getUserSettings('damian@gappify.com');
+  },
+
+  async saveGlobalSettings(settings: UserSettings): Promise<boolean> {
+    return this.saveUserSettings('damian@gappify.com', settings);
   }
 };
