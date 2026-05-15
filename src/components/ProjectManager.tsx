@@ -1259,7 +1259,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                             e.stopPropagation();
                             handleNotifyProject(p);
                           }}
-                          disabled={!gChatWebhookUrl || notifyingProjectId === p.id}
+                          disabled={!(userSettings.nudgeWebhookUrl?.trim() || userSettings.gChatWebhookUrl?.trim()) || notifyingProjectId === p.id}
                           title={isStale ? `Stale: No updates in ${daysSinceLastUpdate} days. Click to notify assigned members.` : "Send status update nudge to assigned members."}
                           className={cn(
                             "shrink-0 flex items-center p-1 rounded transition-all",
@@ -1810,7 +1810,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                 </button>
                 <button 
                   onClick={sendGChat} 
-                  disabled={!gChatWebhookUrl?.trim() || isSendingGChat}
+                  disabled={!(userSettings.massiveNudgeWebhookUrl?.trim() || userSettings.gChatWebhookUrl?.trim()) || isSendingGChat}
                   className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 >
                   {isSendingGChat ? (

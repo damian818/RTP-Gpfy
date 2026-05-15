@@ -110,10 +110,49 @@ export const api = {
   },
 
   async getGlobalSettings(): Promise<UserSettings | null> {
-    return this.getUserSettings('damian@gappify.com');
+    try {
+      const { data, error } = await supabase
+        .from('app_state')
+        .select('*')
+        .eq('id', 2)
+        .maybeSingle();
+      
+      if (error) throw error;
+      
+      if (data && data.projects && data.projects.length > 0) {
+        return data.projects[0] as unknown as UserSettings;
+      }
+      return null;
+    } catch (err) {
+      console.error('Fetch Global Settings Error:', err);
+      return null;
+    }
   },
 
   async saveGlobalSettings(settings: UserSettings): Promise<boolean> {
-    return this.saveUserSettings('damian@gappify.com', settings);
+    try {
+      const payload: any = { 
+        id: 2, 
+        projects: [settings], 
+        updated_at: new Date().toISOString()
+      };
+      
+      let { error } = await supabase
+        .from('app_state')
+        .upsert(payload, { onConflict: 'id' });
+
+      if (error && error.code === 'PGRST204') {
+        const { error: retryError } = await supabase
+          .from('app_state')
+          .upsert(payload, { onConflict: 'id' });
+        error = retryError;
+      }
+
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('Save Global Settings Error:', err);
+      return false;
+    }
   }
 };

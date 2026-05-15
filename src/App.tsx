@@ -359,9 +359,14 @@ export default function App() {
             applySettings(dbSettings);
           } else {
             // Fallback to local storage if global isn't fetched
-            const savedSettings = localStorage.getItem('global_settings');
+            const savedSettings = localStorage.getItem('global_settings') || localStorage.getItem('settings_damian@gappify.com');
             if (savedSettings) {
-              applySettings(JSON.parse(savedSettings));
+              const parsed = JSON.parse(savedSettings);
+              applySettings(parsed);
+              // Save to global if it was just loaded from local Fallback for the first time
+              if (isManager) {
+                api.saveGlobalSettings(parsed).catch(console.error);
+              }
             }
           }
         } catch (err) {
