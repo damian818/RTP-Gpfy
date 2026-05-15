@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard, AssignmentChange, UserSettings } from '../types';
 import { format, parseISO, isValid, addWeeks, differenceInWeeks, differenceInDays } from 'date-fns';
-import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing, MessageSquare, Sparkles } from 'lucide-react';
+import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing, MessageSquare, Sparkles, Award, AlertTriangle, X, Send } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { generateProjectSummary } from '../services/geminiService';
@@ -443,6 +443,10 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           let updatedValue = value;
           if (value) {
             const valDate = new Date(value);
+            // If projectStartDate is not defined and we are at the first stage, allow moving anywhere
+            if (!p.projectStartDate && currentStageIdx === 0) {
+              minDate = new Date(0);
+            }
             if (valDate < minDate) {
               updatedValue = minDate.toISOString();
             }
@@ -451,7 +455,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           if (currentStageIdx > -1 && updatedValue) {
             history = history.map((h, i) => i === currentStageIdx ? { ...h, startedAt: updatedValue, updatedBy: currentMemberName } : h);
           }
-          return { ...p, stageStartDate: updatedValue, history };
+          return { ...p, stageStartDate: updatedValue, history, ...( (currentStageIdx === 0 && !p.projectStartDate) || (value && new Date(value) < new Date(p.projectStartDate || new Date().toISOString())) ? { projectStartDate: updatedValue } : {} ) };
         }
 
         if (field === 'stage' && p.stage !== value) {
@@ -1543,9 +1547,27 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                     <tr className="bg-slate-50 dark:bg-slate-800/20">
                       <td colSpan={10} className="p-4">
                         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-inner">
-                          <div className="flex items-center gap-2 mb-3 text-slate-600 dark:text-slate-400">
-                            <History size={16} />
-                            <h4 className="text-xs font-bold uppercase tracking-widest">Project Stage History & Timeline</h4>
+                          <div className="flex items-center justify-between gap-2 mb-3 text-slate-600 dark:text-slate-400">
+                            <div className="flex items-center gap-2">
+                              <History size={16} />
+                              <h4 className="text-xs font-bold uppercase tracking-widest">Project Stage History & Timeline</h4>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Project Started:</label>
+                              <input 
+                                type="date" 
+                                max={format(new Date(), 'yyyy-MM-dd')}
+                                value={p.projectStartDate ? new Date(p.projectStartDate).toISOString().split('T')[0] : ''} 
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  if (val) {
+                                    handleUpdate(p.id, 'projectStartDate', new Date(val).toISOString());
+                                  }
+                                }} 
+                                disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                                className="bg-transparent border border-slate-200 dark:border-slate-700 rounded px-2 py-1 outline-none text-xs text-slate-700 dark:text-slate-300 disabled:opacity-50"
+                              />
+                            </div>
                           </div>
                           
                           <table className="w-full text-xs text-left border-collapse">
