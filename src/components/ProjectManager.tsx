@@ -78,11 +78,20 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [newProjectType, setNewProjectType] = useState<IntegrationType>('Mixed Integration');
   const [newProjectStage, setNewProjectStage] = useState<StageName>('Initial' as StageName);
   const [newProjectStartDate, setNewProjectStartDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [newProjectInitialDate, setNewProjectInitialDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [sortField, setSortField] = useState<keyof Project | 'pmName' | 'faName' | 'delay'>('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [isSavingLocal, setIsSavingLocal] = useState(false);
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
   const [notifyingProjectId, setNotifyingProjectId] = useState<string | null>(null);
+
+  const [notificationReview, setNotificationReview] = useState<{
+    project: Project;
+    text: string;
+    webhook: string;
+    type: 'Churn' | 'Victory';
+  } | null>(null);
+  const [isGeneratingNotification, setIsGeneratingNotification] = useState<string | null>(null);
 
   // Risk Level Change Modal State
   const [riskModalProject, setRiskModalProject] = useState<Project | null>(null);
@@ -100,6 +109,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
 
   const commitRiskChange = () => {
     if (riskModalProject && pendingRiskLevel !== null) {
+      const currentMemberName = teamMembers.find(m => m.id === currentMemberId)?.name || 'System';
       setLocalProjects(prev => prev.map(p => {
         if (p.id === riskModalProject.id) {
           const logs = [...(p.logs || [])];
@@ -109,7 +119,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             newValue: pendingRiskLevel,
             reason: riskChangeReason || 'No reason provided',
             updatedAt: new Date().toISOString(),
-            updatedBy: currentMemberId || 'User'
+            updatedBy: currentMemberName
           });
           return { ...p, riskLevel: pendingRiskLevel, logs };
         }
@@ -129,6 +139,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     const cleanOld = oldVal || '';
     const cleanNew = newVal.trim();
     if (cleanOld !== cleanNew) {
+      const currentMemberName = teamMembers.find(m => m.id === currentMemberId)?.name || 'System';
       setLocalProjects(prev => prev.map(p => {
         if (p.id === projectId) {
           const logs = [...(p.logs || [])];
@@ -137,7 +148,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             oldValue: cleanOld || 'None',
             newValue: cleanNew,
             updatedAt: new Date().toISOString(),
-            updatedBy: currentMemberId || 'User'
+            updatedBy: currentMemberName
           });
           return { ...p, currentSituation: cleanNew, logs };
         }
@@ -417,18 +428,43 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       if (p.id === id) {
         let history = p.history || [];
         const now = new Date().toISOString();
+        const currentMemberName = teamMembers.find(m => m.id === currentMemberId)?.name || 'System';
+
+        if (field === 'stageStartDate') {
+          let minDate = p.projectStartDate ? new Date(p.projectStartDate) : new Date(0);
+          const currentStageIdx = history.findIndex(h => h.stage === p.stage && !h.completedAt);
+          if (currentStageIdx > 0) {
+            const prevStage = history[currentStageIdx - 1];
+            if (prevStage.completedAt && new Date(prevStage.completedAt) > minDate) {
+              minDate = new Date(prevStage.completedAt);
+            }
+          }
+          
+          let updatedValue = value;
+          if (value) {
+            const valDate = new Date(value);
+            if (valDate < minDate) {
+              updatedValue = minDate.toISOString();
+            }
+          }
+          
+          if (currentStageIdx > -1 && updatedValue) {
+            history = history.map((h, i) => i === currentStageIdx ? { ...h, startedAt: updatedValue, updatedBy: currentMemberName } : h);
+          }
+          return { ...p, stageStartDate: updatedValue, history };
+        }
 
         if (field === 'stage' && p.stage !== value) {
           // Close current stage in history
           const lastHistoryIdx = history.findIndex(h => h.stage === p.stage && !h.completedAt);
           if (lastHistoryIdx > -1) {
-            history = history.map((h, i) => i === lastHistoryIdx ? { ...h, completedAt: now } : h);
+            history = history.map((h, i) => i === lastHistoryIdx ? { ...h, completedAt: now, updatedBy: currentMemberName } : h);
           } else {
             // If not found (maybe initial load), add it closed
-            history = [...history, { stage: p.stage, startedAt: p.stageStartDate, completedAt: now }];
+            history = [...history, { stage: p.stage, startedAt: p.stageStartDate, completedAt: now, updatedBy: currentMemberName }];
           }
           // Add new stage
-          let newHistoryItem: { stage: StageName, startedAt: string, completedAt?: string } = { stage: value, startedAt: now };
+          let newHistoryItem: { stage: StageName, startedAt: string, completedAt?: string, updatedBy?: string } = { stage: value, startedAt: now, updatedBy: currentMemberName };
           if (value === 'Done') {
             newHistoryItem.completedAt = now;
           }
@@ -488,6 +524,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const handleAddProject = () => {
     if (!newProjectName.trim()) return;
 
+    let initialDate = newProjectStage !== 'Initial' ? new Date(newProjectInitialDate).toISOString() : new Date(newProjectStartDate).toISOString();
+
     const newProj: Project = {
       id: `p${Math.random().toString(36).substr(2, 9)}`,
       name: newProjectName.trim(),
@@ -495,8 +533,10 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       faId: newProjectFA || getSuggestedMember({ clientSize: newProjectSize }, 'FA'),
       clientSize: newProjectSize,
       stage: newProjectStage,
+      projectStartDate: initialDate,
       stageStartDate: new Date(newProjectStartDate).toISOString(),
-      integrationType: newProjectType
+      integrationType: newProjectType,
+      history: [{ stage: newProjectStage, startedAt: new Date(newProjectStartDate).toISOString(), updatedBy: teamMembers.find(m => m.id === currentMemberId)?.name || 'System' }]
     };
     
     setLocalProjects([newProj, ...localProjects]);
@@ -504,6 +544,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     setNewProjectPM('');
     setNewProjectFA('');
     setNewProjectStartDate(format(new Date(), 'yyyy-MM-dd'));
+    setNewProjectInitialDate(format(new Date(), 'yyyy-MM-dd'));
     setIsAddModalOpen(false);
     if (error) setError(null);
   };
@@ -689,16 +730,21 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
 
     if (isChurning && (userSettings.churnWebhookUrl || gChatWebhookUrl) && userSettings.churnTemplate) {
       try {
+        setIsGeneratingNotification(p.id);
         const webhook = userSettings.churnWebhookUrl || gChatWebhookUrl;
         const aiMagic = await generateProjectSummary(p.name, 'Churn', undefined, p.logs);
         const text = replaceVariables(userSettings.churnTemplate, { ...p, isChurned: true, stage: 'Churned' as any }, aiMagic);
-        await fetch(webhook!, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text }),
+        
+        setNotificationReview({
+          project: p,
+          text,
+          webhook: webhook!,
+          type: 'Churn'
         });
       } catch (err) {
-        console.error('Churn notification failed:', err);
+        console.error('Churn notification generation failed:', err);
+      } finally {
+        setIsGeneratingNotification(null);
       }
     }
     if (error) setError(null);
@@ -717,6 +763,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         
         let history = lp.history ? [...lp.history] : [];
         const now = new Date().toISOString();
+        const currentMemberName = teamMembers.find(m => m.id === currentMemberId)?.name || 'System';
 
         if (isCompleting) {
           preCompleteStage = lp.stage;
@@ -724,19 +771,19 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           
           const lastHistoryIdx = history.findIndex(h => h.stage === lp.stage && !h.completedAt);
           if (lastHistoryIdx > -1) {
-            history = history.map((h, i) => i === lastHistoryIdx ? { ...h, completedAt: now } : h);
+            history = history.map((h, i) => i === lastHistoryIdx ? { ...h, completedAt: now, updatedBy: currentMemberName } : h);
           } else {
-            history = [...history, { stage: lp.stage, startedAt: lp.stageStartDate, completedAt: now }];
+            history = [...history, { stage: lp.stage, startedAt: lp.stageStartDate, completedAt: now, updatedBy: currentMemberName }];
           }
           
-          history = [...history, { stage: 'Done', startedAt: now, completedAt: now }];
+          history = [...history, { stage: 'Done', startedAt: now, completedAt: now, updatedBy: currentMemberName }];
         } else {
           if (lp.preCompleteStage && lp.preCompleteStage !== 'Done') {
             targetStage = lp.preCompleteStage;
           } else {
             targetStage = 'Initial' as any;
           }
-          history = [...history, { stage: targetStage, startedAt: now }];
+          history = [...history, { stage: targetStage, startedAt: now, updatedBy: currentMemberName }];
         }
 
         return { 
@@ -755,6 +802,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
 
     if (isCompleting && (userSettings.victoryWebhookUrl || gChatWebhookUrl) && userSettings.victoryTemplate) {
       try {
+        setIsGeneratingNotification(p.id);
         const webhook = userSettings.victoryWebhookUrl || gChatWebhookUrl;
         const totalWeeks = p.history?.reduce((acc: number, h: any) => {
           if (h.startedAt && h.completedAt) {
@@ -764,13 +812,17 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         }, 0) || 0;
         const aiMagic = await generateProjectSummary(p.name, 'Victory', totalWeeks, p.logs);
         const text = replaceVariables(userSettings.victoryTemplate, { ...p, isCompleted: true, stage: 'Done' as any }, aiMagic);
-        await fetch(webhook!, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text }),
+
+        setNotificationReview({
+          project: p,
+          text,
+          webhook: webhook!,
+          type: 'Victory'
         });
       } catch (err) {
-        console.error('Victory notification failed:', err);
+        console.error('Victory notification generation failed:', err);
+      } finally {
+        setIsGeneratingNotification(null);
       }
     }
     if (error) setError(null);
@@ -839,6 +891,20 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     onUpdateProjects(localProjects, []);
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 2000);
+  };
+
+  const sendNotification = async () => {
+    if (!notificationReview) return;
+    try {
+      await fetch(notificationReview.webhook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: notificationReview.text }),
+      });
+    } catch (err) {
+      console.error(`Send ${notificationReview.type} notification failed:`, err);
+    }
+    setNotificationReview(null);
   };
 
   return (
@@ -1076,15 +1142,29 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                     </select>
                   </div>
 
-                  <div className="md:col-span-2">
-                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Start Date</label>
+                  <div className={cn(newProjectStage !== 'Initial' ? 'md:col-span-1' : 'md:col-span-2')}>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">{newProjectStage !== 'Initial' ? 'Stage Start Date' : 'Project Start Date'}</label>
                     <input 
                       type="date"
                       value={newProjectStartDate}
+                      max={newProjectStage !== 'Initial' ? format(new Date(), 'yyyy-MM-dd') : undefined}
                       onChange={e => setNewProjectStartDate(e.target.value)}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 text-slate-900 dark:text-white text-sm"
                     />
                   </div>
+
+                  {newProjectStage !== 'Initial' && (
+                  <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Project Initial Date</label>
+                    <input 
+                      type="date"
+                      value={newProjectInitialDate}
+                      max={format(new Date(), 'yyyy-MM-dd')}
+                      onChange={e => setNewProjectInitialDate(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-slate-900 dark:text-white text-sm border-dashed"
+                    />
+                  </div>
+                  )}
 
                   <div>
                     <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Assign PM</label>
@@ -1385,6 +1465,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                         <input 
                           type="date" 
                           value={dateValue} 
+                          max={p.stage !== 'Initial' ? format(new Date(), 'yyyy-MM-dd') : undefined}
                           onChange={e => {
                             const val = e.target.value;
                             if (val) {
@@ -1756,6 +1837,63 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                   className="px-4 py-2 text-sm font-bold bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg transition-colors shadow-sm shadow-cyan-600/20 disabled:opacity-50"
                 >
                   Confirm Change
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {notificationReview && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-sm">
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-lg border border-slate-200 dark:border-slate-800 overflow-hidden"
+            >
+              <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/40">
+                <div className="flex items-center gap-2">
+                  <div className={cn(
+                    "w-8 h-8 rounded-full flex items-center justify-center",
+                    notificationReview.type === 'Victory' ? "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400" : "bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400"
+                  )}>
+                    {notificationReview.type === 'Victory' ? <Award size={16} /> : <AlertTriangle size={16} />}
+                  </div>
+                  <h3 className="font-bold text-slate-800 dark:text-slate-200">
+                    {notificationReview.type === 'Victory' ? 'Post Victory Message' : 'Post Churn Message'}
+                  </h3>
+                </div>
+                <button onClick={() => setNotificationReview(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="p-5">
+                <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+                  Review the message before posting to the {notificationReview.type} group chat:
+                </p>
+                <textarea
+                  value={notificationReview.text}
+                  onChange={e => setNotificationReview(prev => prev ? { ...prev, text: e.target.value } : null)}
+                  className="w-full h-48 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-sm focus:border-cyan-500 outline-none resize-none font-mono text-xs"
+                />
+              </div>
+              <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3 bg-slate-50 dark:bg-slate-800/40">
+                <button
+                  onClick={() => setNotificationReview(null)}
+                  className="px-4 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                >
+                  Skip
+                </button>
+                <button
+                  onClick={sendNotification}
+                  disabled={!notificationReview.text.trim()}
+                  className={cn(
+                    "px-6 py-2 text-sm font-bold text-white rounded-lg transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2",
+                    notificationReview.type === 'Victory' ? "bg-amber-500 hover:bg-amber-600 shadow-amber-500/20" : "bg-rose-600 hover:bg-rose-700 shadow-rose-600/20"
+                  )}
+                >
+                  <Send size={16} /> Post Message
                 </button>
               </div>
             </motion.div>

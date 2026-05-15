@@ -62,6 +62,7 @@ export interface Project {
   faId: string;
   clientSize: ClientSize;
   stage: StageName;
+  projectStartDate?: string; // ISO string
   stageStartDate: string; // ISO string
   integrationType: IntegrationType;
   riskLevel?: RiskLevel;
@@ -77,6 +78,7 @@ export interface Project {
     stage: StageName;
     startedAt: string;
     completedAt?: string;
+    updatedBy?: string;
   }[];
 }
 
