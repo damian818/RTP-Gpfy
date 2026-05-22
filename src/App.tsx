@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { generateTeamForecasts } from './lib/domain';
 import { exportToCSV, cn } from './lib/utils';
+import { getExpectedDuration } from './lib/domain';
 import { Heatmap } from './components/Heatmap';
 import { ForecastChart } from './components/ForecastChart';
 import { ProjectManager } from './components/ProjectManager';
@@ -745,8 +746,7 @@ export default function App() {
                     value={(() => {
                       return viewProjects.filter(p => {
                         const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
-                        const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
-                        const avgWeeks = stageStd?.avgDurationWeeks || 0;
+                        const avgWeeks = getExpectedDuration(p, p.stage, matrix);
                         const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
                         const delayVal = avgWeeks > 0 ? weeksIn - avgWeeks : 0;
                         return delayVal > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold' && p.stage !== 'Churned' && p.stage !== 'Done' && !p.isCompleted && !p.isOnHold;
@@ -755,16 +755,14 @@ export default function App() {
                     label="Active Issues"
                     colorClass={viewProjects.some(p => {
                       const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
-                      const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
-                      const avgWeeks = stageStd?.avgDurationWeeks || 0;
+                      const avgWeeks = getExpectedDuration(p, p.stage, matrix);
                       const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
                       return (avgWeeks > 0 ? weeksIn - avgWeeks : 0) > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold' && p.stage !== 'Churned' && p.stage !== 'Done' && !p.isCompleted && !p.isOnHold;
                     }) ? "text-rose-600 dark:text-rose-400" : "text-emerald-500"}
                     drillDown={
                       <DrillDownList 
                         projects={allForecastProjects.filter(p => {
-                          const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
-                          const avgWeeks = stageStd?.avgDurationWeeks || 0;
+                          const avgWeeks = getExpectedDuration(p, p.stage, matrix);
                           const delayVal = avgWeeks > 0 ? p.weeksInStage - avgWeeks : 0;
                           return delayVal > 0 && p.stage !== 'Completed' && p.stage !== 'On Hold';
                         })}

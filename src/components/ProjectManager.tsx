@@ -6,6 +6,8 @@ import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { generateProjectSummary } from '../services/geminiService';
 
+import { getExpectedDuration } from '../lib/domain';
+
 export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history, currentMemberId, isManager = false, globalIncludeInactive = true, globalFilterMyProjects = false, userSettings }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[], currentMemberId?: string, isManager?: boolean, globalIncludeInactive?: boolean, globalFilterMyProjects?: boolean, userSettings: UserSettings }) {
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
   const gChatWebhookUrl = userSettings.gChatWebhookUrl;
@@ -184,7 +186,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         if (h.startedAt && h.completedAt) {
           const actual = differenceInWeeks(new Date(h.completedAt), new Date(h.startedAt));
           actualTotal += actual;
-          const std = matrix.find(m => m.stageName.trim() === h.stage.trim())?.durationWeeks || 0;
+          const std = getExpectedDuration(p, h.stage.trim(), matrix);
           standardTotal += std;
         }
       });
@@ -336,8 +338,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     return localProjects
       .map(p => {
         const startDate = p.stageStartDate ? parseISO(p.stageStartDate) : null;
-        const stageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
-        const avgWeeks = stageStd?.avgDurationWeeks || 0;
+        const avgWeeks = getExpectedDuration(p, p.stage, matrix);
         const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
         const delayVal = avgWeeks > 0 ? weeksIn - avgWeeks : 0;
         return { ...p, calculatedDelay: delayVal };
@@ -1294,8 +1295,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                 dateValue = startDate.toISOString().split('T')[0];
               }
               
-              const stageStandard = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
-              const avgWeeks = stageStandard?.avgDurationWeeks || 0;
+              const avgWeeks = getExpectedDuration(p, p.stage, matrix);
               const expectedCompletion = (startDate && isValid(startDate)) ? addWeeks(startDate, avgWeeks) : null;
               
               const weeksIn = (startDate && isValid(startDate)) ? differenceInWeeks(new Date(), startDate) : 0;
@@ -1641,18 +1641,19 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                         startAtDate = runningEndDate;
                                       }
 
+                                      const hAvg = getExpectedDuration(p, mStd.stageName, matrix);
                                       if (historyEntry?.completedAt) {
                                         endAtDate = new Date(historyEntry.completedAt);
                                       } else if (isActive && startAtDate) {
                                         const weeksPassed = differenceInWeeks(new Date(), startAtDate);
-                                        const dur = Math.max(mStd.avgDurationWeeks, weeksPassed);
+                                        const dur = Math.max(hAvg, weeksPassed);
                                         endAtDate = addWeeks(startAtDate, dur);
                                       } else if (isFuture && startAtDate) {
-                                        endAtDate = addWeeks(startAtDate, mStd.avgDurationWeeks);
+                                        endAtDate = addWeeks(startAtDate, hAvg);
                                       }
 
                                       if (startAtDate) {
-                                        expectedEndDate = addWeeks(startAtDate, mStd.avgDurationWeeks);
+                                        expectedEndDate = addWeeks(startAtDate, hAvg);
                                       }
 
                                       if (historyEntry?.completedAt && startAtDate) {
@@ -1661,7 +1662,6 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                         durationWeeks = differenceInWeeks(new Date(), startAtDate);
                                       }
                                       
-                                      const hAvg = mStd.avgDurationWeeks;
                                       const hDelay = (durationWeeks !== null && hAvg > 0) ? durationWeeks - hAvg : 0;
 
                                       if (endAtDate) runningEndDate = endAtDate;
@@ -1687,7 +1687,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                               expectedEndDate && isValid(expectedEndDate) ? format(expectedEndDate, 'MMM d, yyyy') : '-'
                                             )}
                                           </td>
-                                          <td className="py-2 pl-4 text-right font-mono">{durationWeeks !== null ? `${durationWeeks}w` : (isPast ? '-' : (mStd.avgDurationWeeks + 'w est'))}</td>
+                                          <td className="py-2 pl-4 text-right font-mono">{durationWeeks !== null ? `${durationWeeks}w` : (isPast ? '-' : (hAvg + 'w est'))}</td>
                                           <td className="py-2 pl-4 text-right font-mono font-bold">
                                             {hDelay > 0 ? <span className="text-rose-500">+{hDelay}w</span> : hDelay < 0 ? <span className="text-emerald-500">{hDelay}w</span> : '-'}
                                           </td>

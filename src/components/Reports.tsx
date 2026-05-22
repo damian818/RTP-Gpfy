@@ -5,6 +5,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { BarChart3, TrendingUp, AlertTriangle, Users, Layout, Zap, Clock, Filter, CheckSquare, Square, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
+import { getExpectedDuration } from '../lib/domain';
 
 export function Reports({ projects: allProjects, team, matrix }: { projects: Project[], team: TeamMember[], matrix: StageStandard[] }) {
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>(allProjects.map(p => p.id));
@@ -45,16 +46,16 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
       });
 
       const stageAnalysis = filteredHistory.map(h => {
-        const standard = matrix.find(m => m.stageName === h.stage && m.clientSize === p.clientSize);
+        const stdDuration = getExpectedDuration(p, h.stage, matrix);
         const duration = h.completedAt 
           ? differenceInWeeks(parseISO(h.completedAt), parseISO(h.startedAt))
           : differenceInWeeks(new Date(), parseISO(h.startedAt));
         
-        const delay = standard ? duration - standard.avgDurationWeeks : 0;
+        const delay = stdDuration > 0 ? duration - stdDuration : 0;
         return {
           stage: h.stage,
           duration,
-          standard: standard?.avgDurationWeeks || 0,
+          standard: stdDuration,
           delay: Math.max(0, delay),
           isDelayed: delay > 0
         };
@@ -73,28 +74,32 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
     });
 
     // 1. Bottleneck Stages (Avg Delay per Stage)
-    const stageMetrics: Record<string, { totalDelay: number, count: number, totalDuration: number }> = {};
+    const stageMetrics: Record<string, { totalDelay: number, count: number, totalDuration: number, totalStdDuration: number }> = {};
     reportData.forEach(p => {
       p.stageAnalysis.forEach(s => {
         if (!s.stage) return; // Guard against empty stages
         if (!stageMetrics[s.stage]) {
-          stageMetrics[s.stage] = { totalDelay: 0, count: 0, totalDuration: 0 };
+          stageMetrics[s.stage] = { totalDelay: 0, count: 0, totalDuration: 0, totalStdDuration: 0 };
         }
         stageMetrics[s.stage].totalDelay += s.delay || 0;
         stageMetrics[s.stage].totalDuration += s.duration || 0;
+        stageMetrics[s.stage].totalStdDuration += s.standard || 0;
         stageMetrics[s.stage].count += 1;
       });
     });
 
     const bottleneckData = Object.entries(stageMetrics)
       .filter(([stage]) => stage !== 'Done' && stage !== 'On Hold' && stage !== 'Churned' && stage !== 'Completed')
-      .map(([stage, m]) => ({
-        stage,
-        avgDelay: Number((m.totalDelay / m.count).toFixed(1)),
-        avgDuration: Number((m.totalDuration / m.count).toFixed(1)),
-        standard: matrix.find(x => x.stageName === stage)?.avgDurationWeeks || 0,
-        efficiency: Number(( (matrix.find(x => x.stageName === stage)?.avgDurationWeeks || 1) / (m.totalDuration / m.count || 1) ).toFixed(2))
-      })).sort((a, b) => b.avgDelay - a.avgDelay);
+      .map(([stage, m]) => {
+        const avgStd = m.totalStdDuration / m.count;
+        return {
+          stage,
+          avgDelay: Number((m.totalDelay / m.count).toFixed(1)),
+          avgDuration: Number((m.totalDuration / m.count).toFixed(1)),
+          standard: Number(avgStd.toFixed(1)),
+          efficiency: Number(( (avgStd || 1) / (m.totalDuration / m.count || 1) ).toFixed(2))
+        };
+      }).sort((a, b) => b.avgDelay - a.avgDelay);
 
     // 2. Assignee Performance & Specialization
     const assigneeMetrics: Record<string, { totalDelay: number, totalDuration: number, projectCount: number, stages: Record<string, number> }> = {};
@@ -174,13 +179,17 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
       .map(p => {
         // Calculate remaining weeks based on matrix
         const currentStageIndex = matrix.findIndex(m => m.stageName === p.stage);
+        
+        // Ensure unique stages are collected to avoid duplication in matrix lookup if multiple sizes match but we are filtering by clientSize anyway.
+        // Wait, matrix has multiple sizes, so matrix.filter by clientSize gives the sequence of stages.
+        // Actually, getExpectedDuration takes the stageName.
         const remainingStages = matrix.filter((m, idx) => idx > currentStageIndex && m.clientSize === p.clientSize);
-        const remainingWeeks = remainingStages.reduce((sum, s) => sum + s.avgDurationWeeks, 0);
+        const remainingWeeks = remainingStages.reduce((sum, s) => sum + getExpectedDuration(p, s.stageName, matrix), 0);
         
         // Use current stage finish estimate
-        const currentStageStd = matrix.find(m => m.stageName === p.stage && m.clientSize === p.clientSize);
+        const currentStageExpected = getExpectedDuration(p, p.stage, matrix);
         const elapsed = p.stageStartDate ? differenceInWeeks(new Date(), parseISO(p.stageStartDate)) : 0;
-        const currentRemaining = Math.max(0, (currentStageStd?.avgDurationWeeks || 0) - elapsed);
+        const currentRemaining = Math.max(0, currentStageExpected - elapsed);
         
         const totalWeeksToLive = currentRemaining + remainingWeeks;
         const estimatedDate = addWeeks(new Date(), totalWeeksToLive);

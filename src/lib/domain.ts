@@ -30,6 +30,18 @@ export function getCurrentStandard(matrix: StageStandard[], stage: StageName, si
   return matrix.find(m => m.stageName === stage && m.clientSize === size);
 }
 
+export function getExpectedDuration(project: Project, stageName: string, matrix: StageStandard[]): number {
+  const isQP = project.name.toUpperCase().includes('(QP)');
+  if (isQP) {
+    const mmStd = matrix.find(m => m.stageName === stageName && m.clientSize === 'Mid-Market');
+    if (mmStd) {
+      return Math.round(0.5 * mmStd.avgDurationWeeks);
+    }
+  }
+  const std = matrix.find(m => m.stageName === stageName && m.clientSize === project.clientSize);
+  return std?.avgDurationWeeks || 0;
+}
+
 export function simulateProjectForecast(
   project: Project,
   matrix: StageStandard[],
@@ -46,7 +58,7 @@ export function simulateProjectForecast(
   const standard = getCurrentStandard(matrix, currentStage, project.clientSize);
 
   if (standard) {
-    const avg = standard.avgDurationWeeks;
+    const avg = getExpectedDuration(project, currentStage, matrix);
     if (weeksInCurrentStage < avg) {
       remainingWeeksInStage = avg - weeksInCurrentStage;
     } else {
@@ -101,7 +113,7 @@ export function simulateProjectForecast(
       if (nextStage) {
         currentStage = nextStage;
         const nextStd = getCurrentStandard(matrix, currentStage, project.clientSize);
-        remainingWeeksInStage = nextStd ? nextStd.avgDurationWeeks : 0;
+        remainingWeeksInStage = nextStd ? getExpectedDuration(project, currentStage, matrix) : 0;
       } else {
         currentStage = 'Completed';
       }
