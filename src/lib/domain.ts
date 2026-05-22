@@ -31,7 +31,7 @@ export function getCurrentStandard(matrix: StageStandard[], stage: StageName, si
 }
 
 export function getExpectedDuration(project: Project, stageName: string, matrix: StageStandard[]): number {
-  const isQP = project.name.toUpperCase().includes('(QP)');
+  const isQP = project.isQuickProject || project.name.toUpperCase().includes('(QP)');
   if (isQP) {
     const mmStd = matrix.find(m => m.stageName === stageName && m.clientSize === 'Mid-Market');
     if (mmStd) {

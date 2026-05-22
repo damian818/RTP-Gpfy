@@ -58,6 +58,7 @@ export interface ProjectLogEntry {
 export interface Project {
   id: string;
   name: string;
+  isQuickProject?: boolean;
   pmId: string;
   faId: string;
   clientSize: ClientSize;

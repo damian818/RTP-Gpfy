@@ -74,6 +74,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [isSendingGChat, setIsSendingGChat] = useState(false);
   const [gChatStatus, setGChatStatus] = useState<'' | 'success' | 'error'>('');
   const [newProjectName, setNewProjectName] = useState('');
+  const [newProjectIsQP, setNewProjectIsQP] = useState(false);
   const [newProjectPM, setNewProjectPM] = useState('');
   const [newProjectFA, setNewProjectFA] = useState('');
   const [newProjectSize, setNewProjectSize] = useState<ClientSize>('Mid-Market');
@@ -425,6 +426,14 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   };
 
   const handleUpdate = (id: string, field: keyof Project, value: any) => {
+    if (field === 'name') {
+      const isDuplicate = localProjects.some(lp => lp.id !== id && lp.name.trim().toLowerCase() === String(value).trim().toLowerCase());
+      if (isDuplicate) {
+        setError(`A project named "${value}" already exists.`);
+        return;
+      }
+    }
+
     setLocalProjects(prev => prev.map(p => {
       if (p.id === id) {
         let history = p.history || [];
@@ -534,11 +543,17 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const handleAddProject = () => {
     if (!newProjectName.trim()) return;
 
+    if (localProjects.some(lp => lp.name.trim().toLowerCase() === newProjectName.trim().toLowerCase())) {
+       setError(`A project named "${newProjectName.trim()}" already exists.`);
+       return;
+    }
+
     let initialDate = newProjectStage !== 'Initial' ? new Date(newProjectInitialDate).toISOString() : new Date(newProjectStartDate).toISOString();
 
     const newProj: Project = {
       id: `p${Math.random().toString(36).substr(2, 9)}`,
       name: newProjectName.trim(),
+      isQuickProject: newProjectIsQP,
       pmId: newProjectPM || getSuggestedMember({ clientSize: newProjectSize }, 'PM'),
       faId: newProjectFA || getSuggestedMember({ clientSize: newProjectSize }, 'FA'),
       clientSize: newProjectSize,
@@ -551,6 +566,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     
     setLocalProjects([newProj, ...localProjects]);
     setNewProjectName('');
+    setNewProjectIsQP(false);
     setNewProjectPM('');
     setNewProjectFA('');
     setNewProjectStartDate(format(new Date(), 'yyyy-MM-dd'));
@@ -683,7 +699,9 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           if (!proj.pmId) proj.pmId = getSuggestedMember(proj, 'PM');
           if (!proj.faId) proj.faId = getSuggestedMember(proj, 'FA');
           
-          currentBatch.push(proj as Project);
+          if (!currentBatch.some(lp => lp.name.trim().toLowerCase() === proj.name.trim().toLowerCase())) {
+            currentBatch.push(proj as Project);
+          }
         }
 
         setLocalProjects(currentBatch);
@@ -1108,7 +1126,18 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div className="md:col-span-2">
-                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Project Name</label>
+                    <div className="flex justify-between items-end mb-1.5 ml-1">
+                      <label className="block text-[10px] uppercase font-bold text-slate-400">Project Name</label>
+                      <label className="flex items-center gap-1.5 text-[10px] uppercase font-bold text-cyan-600 dark:text-cyan-400 cursor-pointer hover:opacity-80 transition-opacity">
+                        <input 
+                          type="checkbox"
+                          checked={newProjectIsQP}
+                          onChange={e => setNewProjectIsQP(e.target.checked)}
+                          className="rounded border-cyan-300 dark:border-cyan-700 text-cyan-500 focus:ring-cyan-500/20 bg-transparent"
+                        />
+                        Quick Project (QP)
+                      </label>
+                    </div>
                     <input 
                       autoFocus
                       type="text" 
@@ -1343,6 +1372,23 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                           disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
                           className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-medium text-xs shadow-sm disabled:cursor-not-allowed" 
                         />
+                        <label 
+                          title="Quick Project"
+                          className={cn(
+                            "flex items-center justify-center shrink-0 w-6 h-5 rounded cursor-pointer transition-colors border",
+                            p.isQuickProject || p.name.toUpperCase().includes('(QP)')
+                              ? "bg-cyan-100 dark:bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 border-cyan-200 dark:border-cyan-800"
+                              : "bg-slate-50 dark:bg-slate-800/50 text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-500 dark:hover:text-slate-300"
+                          )}
+                        >
+                          <input 
+                            type="checkbox"
+                            checked={!!(p.isQuickProject || p.name.toUpperCase().includes('(QP)'))}
+                            onChange={e => handleUpdate(p.id, 'isQuickProject', e.target.checked)}
+                            className="hidden"
+                          />
+                          <span className="text-[9px] font-bold">QP</span>
+                        </label>
                         <button 
                           onClick={(e) => {
                             e.stopPropagation();
