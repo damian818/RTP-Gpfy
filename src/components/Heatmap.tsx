@@ -151,7 +151,16 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, 
                                       {proj.faId === member.id && <span className="text-[8px] bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-400 px-1 rounded font-black border border-indigo-200 dark:border-indigo-800">FA</span>}
                                     </div>
                                   </td>
-                                  <td className="p-2 font-semibold text-slate-800 dark:text-slate-200">{proj.name}</td>
+                                  <td className="p-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-semibold text-slate-800 dark:text-slate-200">{proj.name}</span>
+                                      {(proj.isQuickProject || proj.name.toUpperCase().includes('(QP)')) && (
+                                        <span className="text-[8px] bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-1 py-0.5 rounded font-black uppercase tracking-tighter" title="Quick Project">
+                                          QP
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
                                   <td className="p-2">
                                     <span className={cn("text-[10px] uppercase font-mono font-bold", proj.clientSize === 'Enterprise' ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-300')}>
                                       {proj.clientSize === 'Enterprise' ? 'ENT' : 'MM'}

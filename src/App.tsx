@@ -701,7 +701,7 @@ export default function App() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                <div className="grid grid-cols-2 lg:grid-cols-6 md:grid-cols-3 gap-4">
                   <KPICard 
                     title="Portfolio" 
                     icon={<TableProperties size={16} className="text-cyan-500" />}
@@ -712,6 +712,21 @@ export default function App() {
                         projects={allForecastProjects} 
                         title="Active Inventory"
                         maxHeight="max-h-60"
+                      />
+                    }
+                  />
+                  <KPICard 
+                    title="Quick Projects" 
+                    icon={<Zap size={16} className="text-amber-500 animate-pulse" />}
+                    value={viewProjects.filter(p => p.isQuickProject || p.name.toUpperCase().includes('(QP)')).length} 
+                    label="Active QPs" 
+                    colorClass="text-amber-600 dark:text-amber-400"
+                    drillDown={
+                      <DrillDownList 
+                        projects={allForecastProjects.filter(p => p.isQuickProject || p.name.toUpperCase().includes('(QP)'))} 
+                        title="Active Quick Projects"
+                        maxHeight="max-h-60"
+                        emptyMessage="No active QP projects currently."
                       />
                     }
                   />

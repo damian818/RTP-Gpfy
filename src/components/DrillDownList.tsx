@@ -32,14 +32,21 @@ export function DrillDownList({ projects, title, emptyMessage = "No matching pro
               <span className="text-xs font-bold text-white group-hover/item:text-cyan-400 transition-colors truncate">
                 {p.name}
               </span>
-              <span className={cn(
-                "text-[8px] px-1.5 py-0.5 rounded font-black uppercase tracking-tighter shrink-0 border",
-                p.clientSize === 'Enterprise' 
-                  ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/30" 
-                  : "bg-slate-500/20 text-slate-300 border-slate-500/30"
-              )}>
-                {p.clientSize === 'Enterprise' ? 'ENT' : 'MM'}
-              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                {(p.isQuickProject || p.name.toUpperCase().includes('(QP)')) && (
+                  <span className="text-[8px] px-1.5 py-0.5 rounded font-black uppercase tracking-tighter bg-amber-500/20 text-amber-300 border border-amber-500/30" title="Quick Project">
+                    QP
+                  </span>
+                )}
+                <span className={cn(
+                  "text-[8px] px-1.5 py-0.5 rounded font-black uppercase tracking-tighter shrink-0 border",
+                  p.clientSize === 'Enterprise' 
+                    ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/30" 
+                    : "bg-slate-500/20 text-slate-300 border-slate-500/30"
+                )}>
+                  {p.clientSize === 'Enterprise' ? 'ENT' : 'MM'}
+                </span>
+              </div>
             </div>
             
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

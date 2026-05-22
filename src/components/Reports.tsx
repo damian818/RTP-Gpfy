@@ -197,6 +197,7 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
         return {
           id: p.id,
           name: p.name,
+          isQuickProject: p.isQuickProject,
           date: estimatedDate,
           weeks: totalWeeksToLive,
           size: p.clientSize
@@ -507,20 +508,33 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
                   <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest border-b border-slate-100 dark:border-slate-800 pb-1">{month}</h4>
                 </div>
                 <div className="grid grid-cols-2 gap-2 mt-2">
-                  {projects.map((p) => (
-                    <div key={p.id} className="bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 p-2 rounded-lg relative overflow-hidden group">
-                      <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500"></div>
-                      <div className="pl-2">
-                        <h5 className="text-[11px] font-bold text-slate-900 dark:text-white truncate">{p.name}</h5>
-                        <div className="flex items-center justify-between mt-1">
-                          <span className="text-[9px] text-slate-500 font-medium">{p.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                          <span className="bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-[8px] font-black px-1.5 py-0.5 rounded-sm">
-                            ~{p.weeks}W
-                          </span>
+                  {projects.map((p) => {
+                    const isQP = p.isQuickProject || p.name.toUpperCase().includes('(QP)');
+                    return (
+                      <div key={p.id} className="bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 p-2 rounded-lg relative overflow-hidden group">
+                        <div className={cn("absolute top-0 left-0 w-1 h-full", isQP ? "bg-amber-500" : "bg-emerald-500")}></div>
+                        <div className="pl-2">
+                          <div className="flex items-center gap-1 min-w-0">
+                            <h5 className="text-[11px] font-bold text-slate-900 dark:text-white truncate flex-1" title={p.name}>{p.name}</h5>
+                            {isQP && (
+                              <span className="text-[7px] shrink-0 font-black tracking-tighter bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1 py-0.2 rounded">QP</span>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between mt-1">
+                            <span className="text-[9px] text-slate-500 font-medium">{p.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                            <span className={cn(
+                              "text-[8px] font-black px-1.5 py-0.5 rounded-sm",
+                              isQP 
+                                ? "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400" 
+                                : "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400"
+                            )}>
+                              ~{p.weeks}W
+                            </span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))}
