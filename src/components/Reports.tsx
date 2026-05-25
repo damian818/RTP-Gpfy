@@ -206,6 +206,24 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
       .filter(p => isBefore(p.date, forecastLimit))
       .sort((a, b) => a.date.getTime() - b.date.getTime());
 
+    // 5. Risk Overview Distribution across the current selected portfolio
+    const riskCounts: Record<string, number> = { High: 0, Medium: 0, Low: 0, 'N/A': 0 };
+    projects.forEach(p => {
+      const rl = p.riskLevel || 'N/A';
+      if (['High', 'Medium', 'Low'].includes(rl)) {
+        riskCounts[rl] += 1;
+      } else {
+        riskCounts['N/A'] += 1;
+      }
+    });
+
+    const riskData = [
+      { name: 'High Risk', value: riskCounts.High, color: '#f43f5e' },     // Rose/Red
+      { name: 'Medium Risk', value: riskCounts.Medium, color: '#f59e0b' }, // Amber
+      { name: 'Low Risk', value: riskCounts.Low, color: '#10b981' },       // Emerald
+      { name: 'On Track / NA', value: riskCounts['N/A'], color: '#64748b' } // Slate
+    ].filter(item => item.value > 0);
+
     return {
       bottleneckData: bottleneckData.length > 0 ? bottleneckData : [{ stage: 'No Data', avgDelay: 0, avgDuration: 0, standard: 0, efficiency: 0 }],
       assigneeData: assigneeData.length > 0 ? assigneeData : [{ name: 'No Team', role: '', avgDelay: 0, projectCount: 0, efficiency: 0, bestStage: 'N/A' }],
@@ -215,7 +233,8 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
       avgAssigneeDelay,
       highRiskCount,
       highRiskAvgDelay,
-      goLiveForecast
+      goLiveForecast,
+      riskData
     };
   }, [projects, team, matrix, roleFilter, historyWeeks, forecastWeeks]);
 
@@ -487,9 +506,9 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
         {/* Go-Live Forecast Timeline */}
-        <div className="lg:col-span-1 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col h-[400px]">
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col h-[400px]">
           <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-6 flex items-center gap-3">
             <Clock size={18} className="text-emerald-500" />
             Go-Live Forecast Calendar
@@ -595,6 +614,54 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
               </BarChart>
             </ResponsiveContainer>
           </div>
+        </div>
+
+        {/* Risk Overview Chart */}
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm h-[400px] flex flex-col">
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-6 flex items-center gap-3">
+            <AlertTriangle size={18} className="text-rose-500" />
+            Portfolio Risk Overview
+          </h3>
+          <div className="h-[210px] flex-grow flex items-center justify-center">
+            {analytics.riskData.length === 0 ? (
+              <div className="text-xs text-slate-400 font-medium font-mono">No active projects with risk metrics.</div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={analytics.riskData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={50}
+                    outerRadius={70}
+                    paddingAngle={3}
+                    dataKey="value"
+                  >
+                    {analytics.riskData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip 
+                     contentStyle={{ backgroundColor: '#0f172a', border: 'none', borderRadius: '12px', fontSize: '10px' }}
+                     itemStyle={{ color: '#fff' }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+          
+          {analytics.riskData.length > 0 && (
+            <div className="grid grid-cols-2 gap-x-2 gap-y-2 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/60 shrink-0">
+              {analytics.riskData.map((entry, index) => (
+                <div key={index} className="flex items-center gap-1.5 min-w-0">
+                  <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate font-semibold">
+                    {entry.name}: <span className="text-slate-800 dark:text-slate-200 font-bold font-mono">{entry.value}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
       
