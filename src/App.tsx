@@ -30,11 +30,18 @@ const Logo = ({ size = 20, className = "" }: { size?: number, className?: string
   </div>
 );
 
-function KPICard({ title, value, label, drillDown, icon, colorClass = "text-slate-800 dark:text-slate-100" }: { title: string, value: string | number, label: string, drillDown?: React.ReactNode, icon?: React.ReactNode, colorClass?: string }) {
+function KPICard({ title, value, label, drillDown, icon, colorClass = "text-slate-800 dark:text-slate-100", index = 0 }: { title: string, value: string | number, label: string, drillDown?: React.ReactNode, icon?: React.ReactNode, colorClass?: string, index?: number }) {
   const [isHovered, setIsHovered] = useState(false);
 
   return (
-    <div 
+    <motion.div 
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ 
+        duration: 0.4, 
+        delay: index * 0.05, 
+        ease: [0.215, 0.61, 0.355, 1] 
+      }}
       className={`relative transition-all duration-300 ${isHovered ? 'z-[100]' : 'z-10'}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -86,7 +93,7 @@ function KPICard({ title, value, label, drillDown, icon, colorClass = "text-slat
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </motion.div>
   );
 }
 
@@ -703,6 +710,7 @@ export default function App() {
 
                 <div className="grid grid-cols-2 lg:grid-cols-6 md:grid-cols-3 gap-4">
                   <KPICard 
+                    index={0}
                     title="Portfolio" 
                     icon={<TableProperties size={16} className="text-cyan-500" />}
                     value={viewProjects.length} 
@@ -716,6 +724,7 @@ export default function App() {
                     }
                   />
                   <KPICard 
+                    index={1}
                     title="Quick Projects" 
                     icon={<Zap size={16} className="text-amber-500 animate-pulse" />}
                     value={viewProjects.filter(p => p.isQuickProject || p.name.toUpperCase().includes('(QP)')).length} 
@@ -731,6 +740,7 @@ export default function App() {
                     }
                   />
                   <KPICard 
+                    index={2}
                     title={Number(selectedWeekIndex) === 0 ? "Current Workload" : `Week ${selectedWeekIndex} Workload`}
                     icon={<Zap size={16} className="text-indigo-500" />}
                     value={selectedWeekMetrics.total + 'h'} 
@@ -756,6 +766,7 @@ export default function App() {
                     }
                   />
                   <KPICard 
+                    index={3}
                     title="Delayed" 
                     icon={<Clock size={16} className="text-rose-500 animate-pulse" />}
                     value={(() => {
@@ -788,6 +799,7 @@ export default function App() {
                     }
                   />
                   <KPICard 
+                    index={4}
                     title="Capacity Alerts" 
                     icon={<ShieldAlert size={16} className={forecasts.filter(m => m.isOverCapacity).length > 0 ? "text-rose-500 animate-bounce" : "text-slate-400"} />}
                     value={forecasts.filter(m => m.isOverCapacity).length} 
@@ -809,6 +821,7 @@ export default function App() {
                     }
                   />
                   <KPICard 
+                    index={5}
                     title="Avg Utilization" 
                     icon={<Cpu size={16} className="text-emerald-500" />}
                     value={Math.round((selectedWeekMetrics.total / (team.length * maxCapacity)) * 100) + '%'} 
