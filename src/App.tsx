@@ -694,7 +694,7 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div className="max-w-7xl mx-auto w-full h-full">
+            <div className="max-w-full xl:px-4 mx-auto w-full h-full">
 
               {activeTab === 'dashboard' && (
                 <div className="space-y-6">
@@ -922,7 +922,7 @@ export default function App() {
             )}
 
             {activeTab === 'projects' && (
-              <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+              <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 lg:p-6 shadow-sm">
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-1">Project Roster</h2>
                 <ProjectManager 
                   projects={projects} 
