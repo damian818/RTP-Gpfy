@@ -1272,56 +1272,56 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       </AnimatePresence>
       
       <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 max-h-[600px] overflow-y-auto shadow-sm">
-        <table className="w-full text-xs text-left relative">
+        <table className="w-full text-xs text-left relative table-auto">
           <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase tracking-widest font-bold border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10 shadow-sm">
             <tr>
-              <th className="p-2 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('name')}>
+              <th className="p-2 w-[220px] min-w-[220px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('name')}>
                 <div className="flex items-center gap-1">
                   Project Name {sortField === 'name' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-2 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('pmName')}>
+              <th className="p-2 w-[120px] min-w-[120px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('pmName')}>
                 <div className="flex items-center gap-1">
                   PM {sortField === 'pmName' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-2 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('faName')}>
+              <th className="p-2 w-[120px] min-w-[120px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('faName')}>
                 <div className="flex items-center gap-1">
                   FA {sortField === 'faName' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-2 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('clientSize')}>
+              <th className="p-2 w-[115px] min-w-[115px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('clientSize')}>
                 <div className="flex items-center gap-1">
                   Size {sortField === 'clientSize' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-2 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('stage')}>
+              <th className="p-2 w-[150px] min-w-[150px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('stage')}>
                 <div className="flex items-center gap-1">
                   Stage {sortField === 'stage' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-2 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('integrationType')}>
+              <th className="p-2 w-[160px] min-w-[160px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('integrationType')}>
                 <div className="flex items-center gap-1">
                   Integration Type {sortField === 'integrationType' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-2 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('riskLevel' as any)}>
+              <th className="p-2 w-[90px] min-w-[90px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('riskLevel' as any)}>
                 <div className="flex items-center gap-1">
                   Risk {sortField === 'riskLevel' as any && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-2">Current Situation</th>
-              <th className="p-2 cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('stageStartDate')}>
+              <th className="p-2 w-[180px] min-w-[180px]">Current Situation</th>
+              <th className="p-2 w-[135px] min-w-[135px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('stageStartDate')}>
                 <div className="flex items-center gap-1">
                   Start Date {sortField === 'stageStartDate' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-2 text-center cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('delay')}>
+              <th className="p-2 w-[75px] min-w-[75px] text-center cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('delay')}>
                 <div className="flex items-center gap-1 justify-center">
                   Delay {sortField === 'delay' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-2 text-center w-10"></th>
+              <th className="p-2 text-center w-[110px] min-w-[110px]"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 dark:divide-slate-800/50 text-slate-800 dark:text-slate-100">
@@ -1386,7 +1386,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                           value={p.name} 
                           onChange={e => handleUpdate(p.id, 'name', e.target.value)} 
                           disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                          className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-medium text-xs shadow-sm disabled:cursor-not-allowed" 
+                          className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200 font-medium text-xs shadow-sm disabled:cursor-not-allowed transition-colors" 
                         />
                         <label 
                           title="Quick Project"
@@ -1429,126 +1429,126 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                       </div>
                     </td>
                     <td className="p-1 px-2">
-                      <select 
-                        value={p.pmId} 
-                        onChange={e => handleUpdate(p.id, 'pmId', e.target.value)} 
-                        disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                        className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {p.pmId === '' && <option value="">Select PM</option>}
-                        {teamMembers.filter(t => t.roles.includes('PM') && (t.isActive !== false || t.id === p.pmId)).map(tm => (
-                          <option key={tm.id} value={tm.id}>
-                            {tm.name} {tm.id === suggestedPM ? ' (Suggested)' : ''} {tm.isActive === false ? ' (Inactive)' : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="p-1 px-2">
-                      <select 
-                        value={p.faId} 
-                        onChange={e => handleUpdate(p.id, 'faId', e.target.value)} 
-                        disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                        className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {p.faId === '' && <option value="">Select FA</option>}
-                        {teamMembers.filter(t => t.roles.includes('FA') && (t.isActive !== false || t.id === p.faId)).map(tm => (
-                          <option key={tm.id} value={tm.id}>
-                            {tm.name} {tm.id === suggestedFA ? ' (Suggested)' : ''} {tm.isActive === false ? ' (Inactive)' : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="p-1 px-2">
-                      <select 
-                        value={p.clientSize} 
-                        onChange={e => handleUpdate(p.id, 'clientSize', e.target.value as ClientSize)} 
-                        disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                        className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-bold text-xs disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {SIZES.map(s => <option key={s} value={s}>{s}</option>)}
-                      </select>
-                    </td>
-                    <td className="p-1 px-2">
-                      <div className="flex flex-col">
-                        <select 
-                          value={p.stage} 
-                          onChange={e => handleUpdate(p.id, 'stage', e.target.value as StageName)} 
-                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                          className={cn(
-                            "w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed",
-                            isDelayed && "text-rose-600 dark:text-rose-400 font-bold"
-                          )}
-                        >
-                          <option value="">Select Stage</option>
-                          {STAGES.map(s => <option key={s} value={s}>{s}</option>)}
-                        </select>
-                        {expectedCompletion && (
-                          <span className={cn(
-                            "text-[8px] font-bold px-1",
-                            isDelayed ? "text-rose-500" : "text-slate-400"
-                          )}>
-                            Exp: {format(expectedCompletion, 'MMM d')}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="p-1 px-2">
-                      <select 
-                        value={p.integrationType} 
-                        onChange={e => handleUpdate(p.id, 'integrationType', e.target.value as IntegrationType)} 
-                        disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                        className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {TYPES.map(s => <option key={s} value={s}>{s}</option>)}
-                      </select>
-                    </td>
-                    <td className="p-1 px-2">
-                      <select 
-                        value={p.riskLevel || 'Low'} 
-                        onChange={e => handleRiskChangeIntended(p.id, e.target.value as import('../types').RiskLevel)} 
-                        disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                        className={cn(
-                          "w-full border border-slate-200 dark:border-transparent rounded px-1.5 py-0.5 outline-none text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed",
-                          (!p.riskLevel || p.riskLevel === 'Low') && "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 dark:hover:border-slate-700",
-                          p.riskLevel === 'Medium' && "bg-yellow-50 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 dark:hover:border-slate-700",
-                          p.riskLevel === 'High' && "bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400 dark:hover:border-slate-700",
-                          p.riskLevel === 'N/A' && "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-slate-700"
-                        )}
-                      >
-                        <option value="Low">Low</option>
-                        <option value="Medium">Medium</option>
-                        <option value="High">High</option>
-                        <option value="N/A">N/A</option>
-                      </select>
-                    </td>
-                    <td className="p-1 px-2">
-                      <input 
-                        type="text" 
-                        defaultValue={p.currentSituation || ''} 
-                        onBlur={e => handleCurrentSituationBlur(p.id, p.currentSituation, e.target.value)} 
-                        disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                        placeholder="Current Situation..."
-                        className="w-full min-w-[120px] bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
-                      />
-                    </td>
-                    <td className="p-1 px-2">
-                      <div className="flex flex-col">
-                        <input 
-                          type="date" 
-                          value={dateValue} 
-                          max={p.stage !== 'Initial' ? format(new Date(), 'yyyy-MM-dd') : undefined}
-                          onChange={e => {
-                            const val = e.target.value;
-                            if (val) {
-                              handleUpdate(p.id, 'stageStartDate', new Date(val).toISOString());
-                            } else {
-                              handleUpdate(p.id, 'stageStartDate', '');
-                            }
-                          }} 
-                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                          className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed" style={{ colorScheme: 'auto' }} 
-                        />
-                      </div>
+                       <select 
+                         value={p.pmId} 
+                         onChange={e => handleUpdate(p.id, 'pmId', e.target.value)} 
+                         disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-2 pr-6 py-1 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                       >
+                         {p.pmId === '' && <option value="">Select PM</option>}
+                         {teamMembers.filter(t => t.roles.includes('PM') && (t.isActive !== false || t.id === p.pmId)).map(tm => (
+                           <option key={tm.id} value={tm.id}>
+                             {tm.name} {tm.id === suggestedPM ? ' (Suggested)' : ''} {tm.isActive === false ? ' (Inactive)' : ''}
+                           </option>
+                         ))}
+                       </select>
+                     </td>
+                     <td className="p-1 px-2">
+                       <select 
+                         value={p.faId} 
+                         onChange={e => handleUpdate(p.id, 'faId', e.target.value)} 
+                         disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-2 pr-6 py-1 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                       >
+                         {p.faId === '' && <option value="">Select FA</option>}
+                         {teamMembers.filter(t => t.roles.includes('FA') && (t.isActive !== false || t.id === p.faId)).map(tm => (
+                           <option key={tm.id} value={tm.id}>
+                             {tm.name} {tm.id === suggestedFA ? ' (Suggested)' : ''} {tm.isActive === false ? ' (Inactive)' : ''}
+                           </option>
+                         ))}
+                       </select>
+                     </td>
+                     <td className="p-1 px-2">
+                       <select 
+                         value={p.clientSize} 
+                         onChange={e => handleUpdate(p.id, 'clientSize', e.target.value as ClientSize)} 
+                         disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-2 pr-6 py-1 outline-none text-slate-900 dark:text-slate-200 font-bold text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                       >
+                         {SIZES.map(s => <option key={s} value={s}>{s}</option>)}
+                       </select>
+                     </td>
+                     <td className="p-1 px-2">
+                       <div className="flex flex-col">
+                         <select 
+                           value={p.stage} 
+                           onChange={e => handleUpdate(p.id, 'stage', e.target.value as StageName)} 
+                           disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                           className={cn(
+                             "w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-2 pr-6 py-1 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors",
+                             isDelayed && "text-rose-600 dark:text-rose-400 font-bold"
+                           )}
+                         >
+                           <option value="">Select Stage</option>
+                           {STAGES.map(s => <option key={s} value={s}>{s}</option>)}
+                         </select>
+                         {expectedCompletion && (
+                           <span className={cn(
+                             "text-[8px] font-bold px-1 mt-0.5",
+                             isDelayed ? "text-rose-500" : "text-slate-400"
+                           )}>
+                             Exp: {format(expectedCompletion, 'MMM d')}
+                           </span>
+                         )}
+                       </div>
+                     </td>
+                     <td className="p-1 px-2">
+                       <select 
+                         value={p.integrationType} 
+                         onChange={e => handleUpdate(p.id, 'integrationType', e.target.value as IntegrationType)} 
+                         disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-2 pr-6 py-1 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                       >
+                         {TYPES.map(s => <option key={s} value={s}>{s}</option>)}
+                       </select>
+                     </td>
+                     <td className="p-1 px-2">
+                       <select 
+                         value={p.riskLevel || 'Low'} 
+                         onChange={e => handleRiskChangeIntended(p.id, e.target.value as import('../types').RiskLevel)} 
+                         disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                         className={cn(
+                           "w-full border border-slate-200 dark:border-transparent rounded pl-2 pr-6 py-1 outline-none text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed transition-colors",
+                           (!p.riskLevel || p.riskLevel === 'Low') && "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 dark:hover:border-slate-700",
+                           p.riskLevel === 'Medium' && "bg-yellow-50 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 dark:hover:border-slate-700",
+                           p.riskLevel === 'High' && "bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400 dark:hover:border-slate-700",
+                           p.riskLevel === 'N/A' && "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-slate-700"
+                         )}
+                       >
+                         <option value="Low">Low</option>
+                         <option value="Medium">Medium</option>
+                         <option value="High">High</option>
+                         <option value="N/A">N/A</option>
+                       </select>
+                     </td>
+                     <td className="p-1 px-2">
+                       <input 
+                         type="text" 
+                         defaultValue={p.currentSituation || ''} 
+                         onBlur={e => handleCurrentSituationBlur(p.id, p.currentSituation, e.target.value)} 
+                         disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                         placeholder="Current Situation..."
+                         className="w-full min-w-[140px] bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                       />
+                     </td>
+                     <td className="p-1 px-2">
+                       <div className="flex flex-col">
+                         <input 
+                           type="date" 
+                           value={dateValue} 
+                           max={p.stage !== 'Initial' ? format(new Date(), 'yyyy-MM-dd') : undefined}
+                           onChange={e => {
+                             const val = e.target.value;
+                             if (val) {
+                               handleUpdate(p.id, 'stageStartDate', new Date(val).toISOString());
+                             } else {
+                               handleUpdate(p.id, 'stageStartDate', '');
+                             }
+                           }} 
+                           disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                           className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200 text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors" style={{ colorScheme: 'auto' }} 
+                         />
+                       </div>
                     </td>
                     <td className="p-1 px-2 text-center">
                       {isDelayed ? (
