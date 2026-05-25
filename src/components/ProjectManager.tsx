@@ -390,7 +390,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         const effectiveFilterMyOnly = filterMyOnly || globalFilterMyProjects;
         const matchesMyOnly = effectiveFilterMyOnly && currentMemberId ? (p.pmId === currentMemberId || p.faId === currentMemberId) : true;
         
-        const matchesRisk = filterRisk === 'All Risks' || p.riskLevel === filterRisk || (!p.riskLevel && filterRisk === 'N/A');
+        const matchesRisk = filterRisk === 'All Risks' || (p.riskLevel || 'Low') === filterRisk;
 
         return matchesSearch && matchesStage && matchesSize && matchesQP && matchesPM && matchesFA && matchesDelay && matchesChurn && matchesCompleted && matchesOnHold && matchesMyOnly && matchesRisk;
       })
@@ -412,8 +412,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           valB = b.calculatedDelay;
         } else if (sortField === 'riskLevel') {
           const riskWeight = (r: any) => r === 'High' ? 4 : r === 'Medium' ? 3 : r === 'Low' ? 2 : 1;
-          valA = riskWeight(a.riskLevel);
-          valB = riskWeight(b.riskLevel);
+          valA = riskWeight(a.riskLevel || 'Low');
+          valB = riskWeight(b.riskLevel || 'Low');
         } else if (sortField === 'stage') {
           valA = STAGES.indexOf(valA);
           valB = STAGES.indexOf(valB);

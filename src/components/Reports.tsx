@@ -209,8 +209,8 @@ export function Reports({ projects: allProjects, team, matrix }: { projects: Pro
     // 5. Risk Overview Distribution across the current selected portfolio
     const riskCounts: Record<string, number> = { High: 0, Medium: 0, Low: 0, 'N/A': 0 };
     projects.forEach(p => {
-      const rl = p.riskLevel || 'N/A';
-      if (['High', 'Medium', 'Low'].includes(rl)) {
+      const rl = p.riskLevel || 'Low';
+      if (['High', 'Medium', 'Low', 'N/A'].includes(rl)) {
         riskCounts[rl] += 1;
       } else {
         riskCounts['N/A'] += 1;
