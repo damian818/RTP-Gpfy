@@ -61,6 +61,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStage, setFilterStage] = useState<string>('All Stages');
   const [filterSize, setFilterSize] = useState<string>('All Sizes');
+  const [filterQP, setFilterQP] = useState<string>('All');
   const [filterPM, setFilterPM] = useState<string>('All PMs');
   const [filterFA, setFilterFA] = useState<string>('All FAs');
   const [filterDelay, setFilterDelay] = useState<string>('All Statuses');
@@ -365,6 +366,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         }
 
         const matchesSize = filterSize === 'All Sizes' || p.clientSize === filterSize;
+
+        // QP Filter matching
+        const isQP = p.isQuickProject || p.name.toUpperCase().includes('(QP)');
+        const matchesQP = filterQP === 'All' || (filterQP === 'QP' && isQP) || (filterQP === 'Standard' && !isQP);
+
         const matchesPM = filterPM === 'All PMs' || p.pmId === filterPM;
         const matchesFA = filterFA === 'All FAs' || p.faId === filterFA;
         
@@ -386,7 +392,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         
         const matchesRisk = filterRisk === 'All Risks' || p.riskLevel === filterRisk || (!p.riskLevel && filterRisk === 'N/A');
 
-        return matchesSearch && matchesStage && matchesSize && matchesPM && matchesFA && matchesDelay && matchesChurn && matchesCompleted && matchesOnHold && matchesMyOnly && matchesRisk;
+        return matchesSearch && matchesStage && matchesSize && matchesQP && matchesPM && matchesFA && matchesDelay && matchesChurn && matchesCompleted && matchesOnHold && matchesMyOnly && matchesRisk;
       })
       .sort((a, b) => {
         let valA: any = a[sortField as keyof Project] || '';
@@ -408,13 +414,18 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           const riskWeight = (r: any) => r === 'High' ? 4 : r === 'Medium' ? 3 : r === 'Low' ? 2 : 1;
           valA = riskWeight(a.riskLevel);
           valB = riskWeight(b.riskLevel);
+        } else if (sortField === 'stage') {
+          valA = STAGES.indexOf(valA);
+          valB = STAGES.indexOf(valB);
+          if (valA === -1) valA = 999;
+          if (valB === -1) valB = 999;
         }
 
         if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
         if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
         return 0;
       });
-  }, [localProjects, searchQuery, filterStage, filterSize, filterPM, filterFA, filterDelay, filterRisk, showChurned, showCompleted, showOnHold, filterMyOnly, currentMemberId, sortField, sortDirection, teamMembers, matrix, globalIncludeInactive, globalFilterMyProjects]);
+  }, [localProjects, searchQuery, filterStage, filterSize, filterQP, filterPM, filterFA, filterDelay, filterRisk, showChurned, showCompleted, showOnHold, filterMyOnly, currentMemberId, sortField, sortDirection, teamMembers, matrix, globalIncludeInactive, globalFilterMyProjects, STAGES]);
 
   const toggleSort = (field: keyof Project | 'pmName' | 'faName' | 'delay') => {
     if (sortField === field) {
@@ -994,7 +1005,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         </div>
 
         {/* Search and Filters Bar */}
-        <div className="grid grid-cols-1 md:grid-cols-6 gap-3 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 md:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
             <input 
@@ -1012,6 +1023,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           <select value={filterSize} onChange={e => setFilterSize(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none">
             <option>All Sizes</option>
             {SIZES.map(s => <option key={s}>{s}</option>)}
+          </select>
+          <select value={filterQP} onChange={e => setFilterQP(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none">
+            <option value="All">All Types</option>
+            <option value="QP">QP Only</option>
+            <option value="Standard">Standard Only</option>
           </select>
           <select value={filterDelay} onChange={e => setFilterDelay(e.target.value)} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs outline-none">
             <option>All Statuses</option>
@@ -1625,137 +1641,216 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                             </div>
                           </div>
                           
-                          <table className="w-full text-xs text-left border-collapse">
-                            <thead>
-                              <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 uppercase font-black tracking-tighter">
-                                <th className="py-2 pr-4">Stage Name</th>
-                                <th className="py-2 px-4">Started At</th>
-                                <th className="py-2 px-4">Completed At</th>
-                                <th className="py-2 px-4">Expected End</th>
-                                <th className="py-2 pl-4 text-right">Duration</th>
-                                <th className="py-2 pl-4 text-right">Delay</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-50 dark:divide-slate-800/30">
-                              {(() => {
-                                const allStandards = matrix.filter(m => m.clientSize === p.clientSize);
-                                const currentStageIdx = allStandards.findIndex(s => s.stageName === p.stage);
-                                
-                                // Identify integration stages
-                                const integrationStagesList = ['GPFY Integration', 'Customer Integration', 'Mixed Integration'];
-                                
-                                const filteredStandards = allStandards.filter(s => {
-                                  if (integrationStagesList.includes(s.stageName)) {
-                                    return s.stageName === p.integrationType;
-                                  }
-                                  return true;
-                                });
+                          {(() => {
+                            const allStandards = matrix.filter(m => m.clientSize === p.clientSize);
+                            const currentStageIdx = allStandards.findIndex(s => s.stageName === p.stage);
+                            
+                            // Identify integration stages
+                            const integrationStagesList = ['GPFY Integration', 'Customer Integration', 'Mixed Integration'];
+                            
+                            const filteredStandards = allStandards.filter(s => {
+                              if (integrationStagesList.includes(s.stageName)) {
+                                return s.stageName === p.integrationType;
+                              }
+                              return true;
+                            });
 
-                                let runningEndDate: Date | null = null;
-                                let projectTotalWeeks = 0;
+                            let runningEndDate: Date | null = null;
+                            let projectTotalWeeks = 0;
 
-                                return (
-                                  <>
-                                    {filteredStandards.map((mStd, mIdx) => {
-                                      const matchingHistory = (p.history || []).filter(h => h.stage === mStd.stageName);
-                                      const historyEntry = matchingHistory[matchingHistory.length - 1];
-                                      const isActive = p.stage === mStd.stageName;
-                                      const isFuture = currentStageIdx !== -1 && allStandards.findIndex(s => s.stageName === mStd.stageName) > currentStageIdx;
-                                      const isPast = currentStageIdx !== -1 && allStandards.findIndex(s => s.stageName === mStd.stageName) < currentStageIdx;
+                            const stageCardsData = filteredStandards.map((mStd, mIdx) => {
+                              const matchingHistory = (p.history || []).filter(h => h.stage === mStd.stageName);
+                              const historyEntry = matchingHistory[matchingHistory.length - 1];
+                              const isActive = p.stage === mStd.stageName;
+                              const isFuture = currentStageIdx !== -1 && allStandards.findIndex(s => s.stageName === mStd.stageName) > currentStageIdx;
+                              const isPast = currentStageIdx !== -1 && allStandards.findIndex(s => s.stageName === mStd.stageName) < currentStageIdx;
 
-                                      let statusColor = "text-slate-400";
-                                      let statusText = "Pending";
-                                      
-                                      if (historyEntry?.completedAt || isPast) {
-                                        statusColor = "text-emerald-500";
-                                        statusText = "Completed";
-                                      } else if (isActive) {
-                                        statusColor = "text-cyan-500 font-bold italic";
-                                        statusText = "In Progress";
-                                      }
+                              let statusText: 'Pending' | 'In Progress' | 'Completed' = 'Pending';
+                              if (historyEntry?.completedAt || isPast) {
+                                statusText = 'Completed';
+                              } else if (isActive) {
+                                statusText = 'In Progress';
+                              }
 
-                                      let startAtDate: Date | null = null;
-                                      let endAtDate: Date | null = null;
-                                      let expectedEndDate: Date | null = null;
-                                      let durationWeeks: number | null = null;
+                              let startAtDate: Date | null = null;
+                              let endAtDate: Date | null = null;
+                              let expectedEndDate: Date | null = null;
+                              let durationWeeks: number | null = null;
 
-                                      if (historyEntry?.startedAt) {
-                                        startAtDate = new Date(historyEntry.startedAt);
-                                      } else if (isActive) {
-                                        startAtDate = new Date(p.stageStartDate);
-                                      } else if (isFuture && runningEndDate) {
-                                        startAtDate = runningEndDate;
-                                      }
+                              if (historyEntry?.startedAt) {
+                                startAtDate = new Date(historyEntry.startedAt);
+                              } else if (isActive) {
+                                startAtDate = new Date(p.stageStartDate);
+                              } else if (isFuture && runningEndDate) {
+                                startAtDate = runningEndDate;
+                              }
 
-                                      const hAvg = getExpectedDuration(p, mStd.stageName, matrix);
-                                      if (historyEntry?.completedAt) {
-                                        endAtDate = new Date(historyEntry.completedAt);
-                                      } else if (isActive && startAtDate) {
-                                        const weeksPassed = differenceInWeeks(new Date(), startAtDate);
-                                        const dur = Math.max(hAvg, weeksPassed);
-                                        endAtDate = addWeeks(startAtDate, dur);
-                                      } else if (isFuture && startAtDate) {
-                                        endAtDate = addWeeks(startAtDate, hAvg);
-                                      }
+                              const hAvg = getExpectedDuration(p, mStd.stageName, matrix);
+                              if (historyEntry?.completedAt) {
+                                endAtDate = new Date(historyEntry.completedAt);
+                              } else if (isActive && startAtDate) {
+                                const weeksPassed = differenceInWeeks(new Date(), startAtDate);
+                                const dur = Math.max(hAvg, weeksPassed);
+                                endAtDate = addWeeks(startAtDate, dur);
+                              } else if (isFuture && startAtDate) {
+                                endAtDate = addWeeks(startAtDate, hAvg);
+                              }
 
-                                      if (startAtDate) {
-                                        expectedEndDate = addWeeks(startAtDate, hAvg);
-                                      }
+                              if (startAtDate) {
+                                expectedEndDate = addWeeks(startAtDate, hAvg);
+                              }
 
-                                      if (historyEntry?.completedAt && startAtDate) {
-                                        durationWeeks = differenceInWeeks(new Date(historyEntry.completedAt), startAtDate);
-                                      } else if (isActive && startAtDate) {
-                                        durationWeeks = differenceInWeeks(new Date(), startAtDate);
-                                      }
-                                      
-                                      const hDelay = (durationWeeks !== null && hAvg > 0) ? durationWeeks - hAvg : 0;
+                              if (historyEntry?.completedAt && startAtDate) {
+                                durationWeeks = differenceInWeeks(new Date(historyEntry.completedAt), startAtDate);
+                              } else if (isActive && startAtDate) {
+                                durationWeeks = differenceInWeeks(new Date(), startAtDate);
+                              }
 
-                                      if (endAtDate) runningEndDate = endAtDate;
-                                      
-                                      if (durationWeeks !== null) projectTotalWeeks += durationWeeks;
-                                      else if (isActive || isFuture) projectTotalWeeks += hAvg;
+                              const hDelay = (durationWeeks !== null && hAvg > 0) ? durationWeeks - hAvg : 0;
 
-                                      return (
-                                        <tr key={mIdx} className={cn(hDelay > 0 && isActive && "bg-rose-500/5")}>
-                                          <td className="py-2 pr-4 font-bold">{mStd.stageName}</td>
-                                          <td className="py-2 px-4 font-mono">{startAtDate && isValid(startAtDate) ? format(startAtDate, 'MMM d, yyyy') : '-'}</td>
-                                          <td className="py-2 px-4 font-mono">
-                                            {historyEntry?.completedAt ? (
-                                              <span className={statusColor}>{format(new Date(historyEntry.completedAt), 'MMM d, yyyy')}</span>
+                              if (endAtDate) runningEndDate = endAtDate;
+
+                              if (durationWeeks !== null) projectTotalWeeks += durationWeeks;
+                              else if (isActive || isFuture) projectTotalWeeks += hAvg;
+
+                              return {
+                                stageName: mStd.stageName,
+                                statusText,
+                                startAtDate,
+                                endAtDate,
+                                expectedEndDate,
+                                durationWeeks,
+                                hDelay,
+                                hAvg,
+                                historyEntry,
+                                isActive,
+                                isPast,
+                                isFuture
+                              };
+                            });
+
+                            return (
+                              <div className="space-y-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                                  {stageCardsData.map((card, idx) => (
+                                    <div 
+                                      key={idx} 
+                                      className={cn(
+                                        "relative border rounded-xl p-3 flex flex-col justify-between transition-all duration-300",
+                                        card.isActive 
+                                          ? "bg-cyan-50/50 dark:bg-cyan-950/20 border-cyan-500/40 shadow-sm ring-1 ring-cyan-500/10" 
+                                          : card.statusText === 'Completed'
+                                            ? "bg-emerald-50/30 dark:bg-emerald-950/10 border-emerald-500/20"
+                                            : "bg-slate-50/50 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800/80 opacity-90"
+                                      )}
+                                    >
+                                      {/* Card Header */}
+                                      <div className="flex items-start justify-between gap-1.5 mb-2">
+                                        <h5 className="text-[11px] font-bold text-slate-800 dark:text-slate-200 truncate pr-1" title={card.stageName}>
+                                          {card.stageName}
+                                        </h5>
+                                        {card.statusText === 'Completed' ? (
+                                          <span className="shrink-0 flex items-center gap-0.5 text-[8px] font-black uppercase text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30 px-1.5 py-0.5 rounded-sm">
+                                            ✓ Done
+                                          </span>
+                                        ) : card.statusText === 'In Progress' ? (
+                                          <span className="shrink-0 flex items-center gap-0.5 text-[8px] font-black uppercase text-cyan-600 dark:text-cyan-400 bg-cyan-100 dark:bg-cyan-900/30 px-1.5 py-0.5 rounded-sm animate-pulse">
+                                            ● Active
+                                          </span>
+                                        ) : (
+                                          <span className="shrink-0 text-[8px] font-black uppercase text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800/60 px-1.5 py-0.5 rounded-sm">
+                                            Pending
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      {/* Dates Breakdown */}
+                                      <div className="space-y-1 mb-3 text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                                        <div className="flex justify-between">
+                                          <span>Started:</span>
+                                          <span className="font-mono text-slate-700 dark:text-slate-300">
+                                            {card.startAtDate && isValid(card.startAtDate) ? format(card.startAtDate, 'MMM d, yyyy') : '-'}
+                                          </span>
+                                        </div>
+                                        <div className="flex justify-between">
+                                          <span>Ended / Est:</span>
+                                          <span className="font-mono text-slate-700 dark:text-slate-300">
+                                            {card.historyEntry?.completedAt ? (
+                                              <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                                {format(new Date(card.historyEntry.completedAt), 'MMM d, yyyy')}
+                                              </span>
+                                            ) : card.endAtDate && isValid(card.endAtDate) ? (
+                                              <span className="text-cyan-600 dark:text-cyan-400 font-bold italic">
+                                                Est: {format(card.endAtDate, 'MMM d, yy')}
+                                              </span>
                                             ) : (
-                                              <span className={statusColor}>{statusText}</span>
+                                              '-'
                                             )}
-                                          </td>
-                                          <td className="py-2 px-4 font-mono text-slate-400">
-                                            {endAtDate && isValid(endAtDate) && !historyEntry?.completedAt ? (
-                                              <span className="text-cyan-600 dark:text-cyan-400 font-bold italic">Est: {format(endAtDate, 'MMM d, yy')}</span>
-                                            ) : (
-                                              expectedEndDate && isValid(expectedEndDate) ? format(expectedEndDate, 'MMM d, yyyy') : '-'
-                                            )}
-                                          </td>
-                                          <td className="py-2 pl-4 text-right font-mono">{durationWeeks !== null ? `${durationWeeks}w` : (isPast ? '-' : (hAvg + 'w est'))}</td>
-                                          <td className="py-2 pl-4 text-right font-mono font-bold">
-                                            {hDelay > 0 ? <span className="text-rose-500">+{hDelay}w</span> : hDelay < 0 ? <span className="text-emerald-500">{hDelay}w</span> : '-'}
-                                          </td>
-                                        </tr>
-                                      );
-                                    })}
-                                    <tr className="border-t-2 border-slate-100 dark:border-slate-800 font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/40">
-                                      <td className="py-3 pr-4 px-2 tracking-tight uppercase text-[10px]">{p.isCompleted ? 'PROJECT COMPLETED' : 'PROJECT COMPLETION Est.'}</td>
-                                      <td colSpan={2}></td>
-                                      <td className={cn("py-3 px-4 font-mono", p.isCompleted ? "text-emerald-600 dark:text-emerald-500" : "text-cyan-600 dark:text-cyan-400")}>
+                                          </span>
+                                        </div>
+                                      </div>
+
+                                      {/* Duration / Delay footer */}
+                                      <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800/60 text-[10px]">
+                                        <div className="flex flex-col">
+                                          <span className="text-[8px] uppercase font-bold text-slate-400">Duration</span>
+                                          <span className="font-mono font-bold text-slate-700 dark:text-slate-300">
+                                            {card.durationWeeks !== null ? `${card.durationWeeks}w` : (card.isPast ? '-' : `${card.hAvg}w est`)}
+                                          </span>
+                                        </div>
+
+                                        {card.hDelay > 0 ? (
+                                          <span className="font-mono font-bold text-rose-500 bg-rose-500/10 px-1.5 py-0.5 rounded text-[8px] shrink-0">
+                                            +{card.hDelay}w Delay
+                                          </span>
+                                        ) : card.hDelay < 0 ? (
+                                          <span className="font-mono font-bold text-emerald-500 bg-emerald-500/10 px-1.5 py-0.5 rounded text-[8px] shrink-0">
+                                            {card.hDelay}w Early
+                                          </span>
+                                        ) : (
+                                          <span className="text-slate-400 font-mono text-[9px]">-</span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+
+                                {/* Dynamic Summary Card */}
+                                <div className="flex flex-col md:flex-row md:items-center md:justify-between bg-slate-50 dark:bg-slate-900/50 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 mt-2 gap-4">
+                                  <div className="flex items-center gap-3">
+                                    <div className={cn("p-2 rounded-lg", p.isCompleted ? "bg-emerald-500/10 text-emerald-500" : "bg-cyan-500/10 text-cyan-500")}>
+                                      <CheckCircle2 size={18} />
+                                    </div>
+                                    <div>
+                                      <h5 className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                                        {p.isCompleted ? 'Project Completed' : 'Est. Project Completion'}
+                                      </h5>
+                                      <p className={cn("text-xs font-mono font-bold", p.isCompleted ? "text-emerald-600 dark:text-emerald-400" : "text-cyan-600 dark:text-cyan-400")}>
                                         {p.isCompleted && p.history?.filter(h => h.stage === 'Done').pop()?.completedAt
                                           ? format(new Date(p.history.filter(h => h.stage === 'Done').pop()!.completedAt as string), 'MMM d, yyyy')
                                           : (runningEndDate && isValid(runningEndDate) ? format(runningEndDate, 'MMM d, yyyy') : 'TBD')}
-                                      </td>
-                                      <td className="py-3 pl-4 text-right font-mono">{projectTotalWeeks} weeks</td>
-                                      <td className="py-3 pl-4 text-right font-mono text-cyan-600 dark:text-cyan-400 tracking-tighter uppercase text-[10px]">Total Lifecycle</td>
-                                    </tr>
-                                  </>
-                                );
-                              })()}
-                            </tbody>
-                          </table>
+                                      </p>
+                                    </div>
+                                  </div>
+                                  
+                                  <div className="flex items-center gap-6 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100 dark:border-slate-800/80">
+                                    <div className="grid grid-cols-2 gap-4 md:flex md:items-center md:gap-8">
+                                      <div>
+                                        <h5 className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Total Lifecycle</h5>
+                                        <p className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200">{projectTotalWeeks} weeks</p>
+                                      </div>
+                                      <div>
+                                        <h5 className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Standard Duration</h5>
+                                        <p className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200">
+                                          {filteredStandards.reduce((sum, s) => sum + getExpectedDuration(p, s.stageName, matrix), 0)} weeks
+                                        </p>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })()}
 
                           <div className="mt-8">
                             <div className="flex items-center gap-2 mb-3 text-slate-600 dark:text-slate-400">
