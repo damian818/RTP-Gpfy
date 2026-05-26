@@ -10,7 +10,7 @@ import { TeamManager } from './components/TeamManager';
 import { Chatbot } from './components/Chatbot';
 import { differenceInWeeks, isValid, parseISO } from 'date-fns';
 import { Reports } from './components/Reports';
-import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut, User } from 'lucide-react';
+import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut, User, Activity } from 'lucide-react';
 import { Project, TeamMember, StageStandard, AssignmentChange, ProjectForecast, UserSettings } from './types';
 import { api } from './services/api';
 import { motion, AnimatePresence } from 'motion/react';
