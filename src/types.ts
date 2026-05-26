@@ -13,6 +13,7 @@ export interface TeamMember {
   adminRole?: AdminRole;
   isActive: boolean;
   gChatUserId?: string;
+  jiraName?: string; // Matching JIRA Name
 }
 
 export interface UserSettings {
@@ -106,6 +107,7 @@ export interface StageStandard {
   expectedHoursPM: number;
   expectedHoursFA: number;
   avgDurationWeeks: number;
+  jiraStatus?: string; // Mapped JIRA status
 }
 
 export interface WeeklyForecast {

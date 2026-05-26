@@ -25,6 +25,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
   const [newMemberName, setNewMemberName] = useState('');
   const [newMemberEmail, setNewMemberEmail] = useState('');
   const [newMemberGChatUserId, setNewMemberGChatUserId] = useState('');
+  const [newMemberJiraName, setNewMemberJiraName] = useState('');
   const [newMemberRoles, setNewMemberRoles] = useState<Role[]>(['PM']);
   const [newMemberAdminRole, setNewMemberAdminRole] = useState<AdminRole>('System User');
 
@@ -94,6 +95,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       name: newMemberName.trim(),
       email: newMemberEmail.trim(),
       gChatUserId: newMemberGChatUserId.trim() || newMemberEmail.trim(), // Auto-fill with email if empty
+      jiraName: newMemberJiraName.trim() || newMemberName.trim(), // Auto-fill with name if empty
       roles: newMemberRoles,
       adminRole: newMemberAdminRole,
       isActive: true
@@ -102,6 +104,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
     setNewMemberName('');
     setNewMemberEmail('');
     setNewMemberGChatUserId('');
+    setNewMemberJiraName('');
     setNewMemberRoles(['PM']);
     setNewMemberAdminRole('System User');
     setIsAddModalOpen(false);
@@ -573,6 +576,17 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                   </div>
 
                   <div>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Jira Name Mapping (Optional)</label>
+                    <input 
+                      type="text" 
+                      value={newMemberJiraName}
+                      onChange={e => setNewMemberJiraName(e.target.value)}
+                      placeholder="e.g. John Doe (exactly as in Jira)"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white mb-4"
+                    />
+                  </div>
+
+                  <div>
                     <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Google Chat numeric user ID (Optional)</label>
                     <input 
                       type="text" 
@@ -662,6 +676,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                 </div>
               </th>
               <th className="p-3">Email</th>
+              <th className="p-3">Jira Name Mapping</th>
               <th className="p-3">GChat User ID</th>
               <th className="p-3">Role</th>
               <th className="p-3">System Permissions</th>
@@ -672,7 +687,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
           <tbody className="divide-y divide-slate-200 dark:divide-slate-800/50 text-slate-800 dark:text-slate-100">
             {filteredAndSortedTeam.length === 0 ? (
               <tr>
-                <td colSpan={3} className="p-8 text-center text-slate-400 italic bg-white dark:bg-slate-900 flex flex-col items-center gap-2">
+                <td colSpan={8} className="p-8 text-center text-slate-400 italic bg-white dark:bg-slate-900 flex flex-col items-center gap-2">
                   <Search size={32} className="opacity-20 mb-2" />
                   No members match your criteria.
                 </td>
@@ -684,6 +699,9 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                 </td>
                 <td className="p-2">
                   <input type="email" value={t.email || ''} onChange={e => handleUpdate(t.id, 'email', e.target.value)} placeholder="Email..." className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200" />
+                </td>
+                <td className="p-2">
+                  <input type="text" value={t.jiraName || ''} onChange={e => handleUpdate(t.id, 'jiraName', e.target.value)} placeholder="Matches Jira (falls back to Name)..." className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200" />
                 </td>
                 <td className="p-2">
                   <input type="text" value={t.gChatUserId || ''} readOnly placeholder="ID..." className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-transparent opacity-70 cursor-not-allowed rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200 font-mono text-xs" />

@@ -143,11 +143,13 @@ export function MatrixManager({ matrix, onUpdateMatrix, isSaving }: { matrix: St
           <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase tracking-widest font-bold border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10 shadow-sm">
             <tr>
               <th className="p-2 whitespace-nowrap">Stage Name</th>
+              <th className="p-2 whitespace-nowrap">Jira Status Mapping</th>
               <th className="p-2 text-center border-l border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800" colSpan={3}>Mid-Market</th>
               <th className="p-2 text-center border-l border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800" colSpan={3}>Enterprise</th>
               <th className="p-2 w-8"></th>
             </tr>
             <tr className="text-[10px]">
+              <th className="p-1.5 border-b border-slate-200 dark:border-slate-700"></th>
               <th className="p-1.5 border-b border-slate-200 dark:border-slate-700"></th>
               <th className="p-1.5 border-l border-slate-200 dark:border-slate-700 border-b">PM (h/wk)</th>
               <th className="p-1.5 border-l border-slate-200 dark:border-slate-700 border-b">FA (h/wk)</th>
@@ -174,6 +176,20 @@ export function MatrixManager({ matrix, onUpdateMatrix, isSaving }: { matrix: St
                       className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 transition-colors font-semibold"
                     />
                   </div>
+                </td>
+                
+                <td className="p-1">
+                  <input 
+                    type="text" 
+                    value={g.mmkt?.jiraStatus || g.ent?.jiraStatus || ''} 
+                    onChange={e => {
+                      const val = e.target.value;
+                      if (g.mmkt) handleUpdate(g.mmkt.id, 'jiraStatus', val);
+                      if (g.ent) handleUpdate(g.ent.id, 'jiraStatus', val);
+                    }} 
+                    placeholder="e.g. In Progress"
+                    className="w-28 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 transition-colors font-medium text-xs"
+                  />
                 </td>
                 
                 {/* Mid-Market Fields */}

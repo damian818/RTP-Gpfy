@@ -29,6 +29,18 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     const lLower = (localStage || '').toLowerCase().trim();
     const jLower = (jiraStatus || '').toLowerCase().trim();
     
+    // Check matrix mapping first
+    if (matrix && matrix.length > 0) {
+      const matchInMatrix = matrix.find(
+        stg => stg.stageName.toLowerCase().trim() === lLower && 
+               stg.jiraStatus && 
+               stg.jiraStatus.toLowerCase().trim() === jLower
+      );
+      if (matchInMatrix) {
+        return true;
+      }
+    }
+
     if (lLower === jLower) return true;
     
     // Initial/Kick-off mapping
@@ -64,6 +76,17 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
 
   const resolveStage = (jiraStatus: string, currentStage: string): string => {
     const jLower = (jiraStatus || '').toLowerCase().trim();
+
+    // Check matrix mapping first
+    if (matrix && matrix.length > 0) {
+      const matchedStg = matrix.find(
+        stg => stg.jiraStatus && stg.jiraStatus.toLowerCase().trim() === jLower
+      );
+      if (matchedStg) {
+        return matchedStg.stageName;
+      }
+    }
+
     if (jLower === 'to do' || jLower === 'backlog' || jLower === 'open' || jLower === 'new') return 'Initial';
     if (jLower === 'done' || jLower === 'completed' || jLower === 'resolved' || jLower === 'closed') return 'Done';
     if (jLower === 'on hold' || jLower === 'paused' || jLower === 'deferred') return 'On Hold';
@@ -162,11 +185,16 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           });
         }
         // PM Assignee mismatch
-        const pmName = teamMembers.find(t => t.id === p.pmId)?.name || 'None';
+        const pmMember = teamMembers.find(t => t.id === p.pmId);
+        const pmName = pmMember?.name || 'None';
+        const pmJiraName = pmMember?.jiraName || pmName;
         const jiraPm = p.jiraSyncDetails.projectManager || p.jiraSyncDetails.assigneeName || '';
-        const isPmAligned = jiraPm ? pmName.toLowerCase().trim() === jiraPm.toLowerCase().trim() : true;
+        const isPmAligned = jiraPm ? pmJiraName.toLowerCase().trim() === jiraPm.toLowerCase().trim() : true;
         if (!isPmAligned && jiraPm) {
-          const matchedMember = teamMembers.find(t => t.name.toLowerCase().trim() === jiraPm.toLowerCase().trim());
+          const matchedMember = teamMembers.find(t => 
+            t.name.toLowerCase().trim() === jiraPm.toLowerCase().trim() ||
+            (t.jiraName && t.jiraName.toLowerCase().trim() === jiraPm.toLowerCase().trim())
+          );
           if (matchedMember) {
             list.push({
               id: `${p.id}-pm`,
@@ -180,11 +208,16 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         }
 
         // FA Assignee mismatch
-        const faName = teamMembers.find(t => t.id === p.faId)?.name || 'None';
+        const faMember = teamMembers.find(t => t.id === p.faId);
+        const faName = faMember?.name || 'None';
+        const faJiraName = faMember?.jiraName || faName;
         const jiraFa = p.jiraSyncDetails.functionalAnalyst || '';
-        const isFaAligned = jiraFa ? faName.toLowerCase().trim() === jiraFa.toLowerCase().trim() : true;
+        const isFaAligned = jiraFa ? faJiraName.toLowerCase().trim() === jiraFa.toLowerCase().trim() : true;
         if (!isFaAligned && jiraFa) {
-          const matchedMember = teamMembers.find(t => t.name.toLowerCase().trim() === jiraFa.toLowerCase().trim());
+          const matchedMember = teamMembers.find(t => 
+            t.name.toLowerCase().trim() === jiraFa.toLowerCase().trim() ||
+            (t.jiraName && t.jiraName.toLowerCase().trim() === jiraFa.toLowerCase().trim())
+          );
           if (matchedMember) {
             list.push({
               id: `${p.id}-fa`,
@@ -1492,53 +1525,53 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         <table className="w-full text-xs text-left relative table-auto">
           <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase tracking-widest font-bold border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10 shadow-sm text-[10px]">
             <tr>
-              <th className="p-1 px-2 w-[280px] min-w-[280px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('name')}>
-                <div className="flex items-center gap-1">
+              <th className="p-1 px-1.5 w-[220px] min-w-[170px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('name')}>
+                <div className="flex items-center gap-1 text-[9px]">
                   Project Name {sortField === 'name' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-1 px-2 w-[90px] min-w-[90px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('pmName')}>
-                <div className="flex items-center gap-1">
+              <th className="p-1 px-1.5 w-[80px] min-w-[70px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('pmName')}>
+                <div className="flex items-center gap-1 text-[9px]">
                   PM {sortField === 'pmName' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-1 px-2 w-[90px] min-w-[90px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('faName')}>
-                <div className="flex items-center gap-1">
+              <th className="p-1 px-1.5 w-[80px] min-w-[70px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('faName')}>
+                <div className="flex items-center gap-1 text-[9px]">
                   FA {sortField === 'faName' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-1 px-2 w-[82px] min-w-[82px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('clientSize')}>
-                <div className="flex items-center gap-1">
+              <th className="p-1 px-1.5 w-[70px] min-w-[65px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('clientSize')}>
+                <div className="flex items-center gap-1 text-[9px]">
                   Size {sortField === 'clientSize' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-1 px-2 w-[115px] min-w-[115px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('stage')}>
-                <div className="flex items-center gap-1">
+              <th className="p-1 px-1.5 w-[100px] min-w-[90px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('stage')}>
+                <div className="flex items-center gap-1 text-[9px]">
                   Stage {sortField === 'stage' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-1 px-2 w-[115px] min-w-[115px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('integrationType')}>
-                <div className="flex items-center gap-1">
-                  Integration Type {sortField === 'integrationType' && (sortDirection === 'asc' ? '↑' : '↓')}
+              <th className="p-1 px-1.5 w-[100px] min-w-[90px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('integrationType')}>
+                <div className="flex items-center gap-1 text-[9px]">
+                  Integration {sortField === 'integrationType' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-1 px-2 w-[70px] min-w-[70px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('riskLevel' as any)}>
-                <div className="flex items-center gap-1">
+              <th className="p-1 px-1.5 w-[60px] min-w-[55px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('riskLevel' as any)}>
+                <div className="flex items-center gap-1 text-[9px]">
                   Risk {sortField === 'riskLevel' as any && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-1 px-2 w-[140px] min-w-[140px]">Current Situation</th>
-              <th className="p-1 px-2 w-[110px] min-w-[110px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('stageStartDate')}>
-                <div className="flex items-center gap-1">
+              <th className="p-1 px-1.5 w-[110px] min-w-[80px] text-[9px]">Current Situation</th>
+              <th className="p-1 px-1.5 w-[95px] min-w-[85px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('stageStartDate')}>
+                <div className="flex items-center gap-1 text-[9px]">
                   Start Date {sortField === 'stageStartDate' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-1 px-2 w-[55px] min-w-[55px] text-center cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('delay')}>
-                <div className="flex items-center gap-1 justify-center">
+              <th className="p-1 px-1.5 w-[45px] min-w-[40px] text-center cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('delay')}>
+                <div className="flex items-center gap-1 justify-center text-[9px]">
                   Delay {sortField === 'delay' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
               </th>
-              <th className="p-1 px-2 text-center w-[90px] min-w-[90px]"></th>
+              <th className="p-1 px-1.5 text-center w-[75px] min-w-[65px]"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 dark:divide-slate-800/50 text-slate-800 dark:text-slate-100">
@@ -1692,14 +1725,14 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                         </button>
                       </div>
                     </td>
-                    <td className="p-1 px-2">
+                    <td className="p-1 px-1.5">
                        <select 
                          value={p.pmId} 
                          onChange={e => handleUpdate(p.id, 'pmId', e.target.value)} 
                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1.5 pr-4.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[11px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                        >
-                         {p.pmId === '' && <option value="">Select PM</option>}
+                         {p.pmId === '' && <option value="">PM</option>}
                          {teamMembers.filter(t => t.roles.includes('PM') && (t.isActive !== false || t.id === p.pmId)).map(tm => (
                            <option key={tm.id} value={tm.id}>
                              {tm.name} {tm.id === suggestedPM ? ' (Suggested)' : ''} {tm.isActive === false ? ' (Inactive)' : ''}
@@ -1707,14 +1740,14 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                          ))}
                        </select>
                      </td>
-                     <td className="p-1 px-2">
+                     <td className="p-1 px-1.5">
                        <select 
                          value={p.faId} 
                          onChange={e => handleUpdate(p.id, 'faId', e.target.value)} 
                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1.5 pr-4.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[11px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                        >
-                         {p.faId === '' && <option value="">Select FA</option>}
+                         {p.faId === '' && <option value="">FA</option>}
                          {teamMembers.filter(t => t.roles.includes('FA') && (t.isActive !== false || t.id === p.faId)).map(tm => (
                            <option key={tm.id} value={tm.id}>
                              {tm.name} {tm.id === suggestedFA ? ' (Suggested)' : ''} {tm.isActive === false ? ' (Inactive)' : ''}
@@ -1722,33 +1755,33 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                          ))}
                        </select>
                      </td>
-                     <td className="p-1 px-2">
+                     <td className="p-1 px-1.5">
                        <select 
                          value={p.clientSize} 
                          onChange={e => handleUpdate(p.id, 'clientSize', e.target.value as ClientSize)} 
                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1.5 pr-4 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-bold text-[11px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-bold text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                        >
                          {SIZES.map(s => <option key={s} value={s}>{s}</option>)}
                        </select>
                      </td>
-                     <td className="p-1 px-2">
+                     <td className="p-1 px-1.5">
                        <div className="flex flex-col">
                          <select 
                            value={p.stage} 
                            onChange={e => handleUpdate(p.id, 'stage', e.target.value as StageName)} 
                            disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
                            className={cn(
-                             "w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1.5 pr-4.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[11px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors",
+                             "w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors",
                              isDelayed && "text-rose-600 dark:text-rose-400 font-bold"
                            )}
                          >
-                           <option value="">Select Stage</option>
+                           <option value="">Stage</option>
                            {STAGES.map(s => <option key={s} value={s}>{s}</option>)}
                          </select>
                          {expectedCompletion && (
                            <span className={cn(
-                             "text-[8px] font-bold px-1 mt-0.5",
+                             "text-[8px] font-bold px-0.5 mt-0.5",
                              isDelayed ? "text-rose-500" : "text-slate-400"
                            )}>
                              Exp: {format(expectedCompletion, 'MMM d')}
@@ -1756,23 +1789,23 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                          )}
                        </div>
                      </td>
-                     <td className="p-1 px-2">
+                     <td className="p-1 px-1.5">
                        <select 
                          value={p.integrationType} 
                          onChange={e => handleUpdate(p.id, 'integrationType', e.target.value as IntegrationType)} 
                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1.5 pr-4.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[11px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                        >
                          {TYPES.map(s => <option key={s} value={s}>{s}</option>)}
                        </select>
                      </td>
-                     <td className="p-1 px-2">
+                     <td className="p-1 px-1.5">
                        <select 
                          value={p.riskLevel || 'Low'} 
                          onChange={e => handleRiskChangeIntended(p.id, e.target.value as import('../types').RiskLevel)} 
                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
                          className={cn(
-                           "w-full border border-slate-200 dark:border-transparent rounded pl-1.5 pr-4 py-0.5 outline-none text-[11px] font-bold disabled:opacity-50 disabled:cursor-not-allowed transition-colors",
+                           "w-full border border-slate-200 dark:border-transparent rounded pl-1 pr-1 py-0.5 outline-none text-[10px] font-bold disabled:opacity-50 disabled:cursor-not-allowed transition-colors",
                            (!p.riskLevel || p.riskLevel === 'Low') && "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 dark:hover:border-slate-700",
                            p.riskLevel === 'Medium' && "bg-yellow-50 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 dark:hover:border-slate-700",
                            p.riskLevel === 'High' && "bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400 dark:hover:border-slate-700",
@@ -1785,17 +1818,17 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                          <option value="N/A">N/A</option>
                        </select>
                      </td>
-                     <td className="p-1 px-2">
+                     <td className="p-1 px-1.5">
                        <input 
                          type="text" 
                          defaultValue={p.currentSituation || ''} 
                          onBlur={e => handleCurrentSituationBlur(p.id, p.currentSituation, e.target.value)} 
                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
                          placeholder="Current Situation..."
-                         className="w-full min-w-[120px] bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[11px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                         className="w-full min-w-[70px] bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                        />
                      </td>
-                     <td className="p-1 px-2">
+                     <td className="p-1 px-1.5">
                        <div className="flex flex-col">
                          <input 
                            type="date" 
@@ -1810,11 +1843,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                              }
                            }} 
                            disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                           className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[11px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors" style={{ colorScheme: 'auto' }} 
+                           className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors" style={{ colorScheme: 'auto' }} 
                          />
                        </div>
-                    </td>
-                    <td className="p-1 px-2 text-center">
+                     </td>
+                     <td className="p-1 px-1.5 text-center">
                       {isDelayed ? (
                         <div className="flex flex-col items-center">
                           <span className="text-[10px] font-black text-rose-600 dark:text-rose-400">+{delay}w</span>
@@ -1824,7 +1857,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                         <span className="text-[10px] font-bold text-emerald-500">On Track</span>
                       )}
                     </td>
-                    <td className="p-1 px-2 text-center text-slate-400 dark:text-slate-500">
+                    <td className="p-1 px-1.5 text-center text-slate-400 dark:text-slate-500">
                       <div className="flex items-center justify-center gap-1">
                         {(isManager || p.pmId === currentMemberId || p.faId === currentMemberId) && (
                           <>
@@ -2219,10 +2252,15 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
 
                                     {/* PM/ASSIGNEE ALIGNMENT */}
                                     {(() => {
-                                      const pmName = teamMembers.find(t => t.id === p.pmId)?.name || 'None';
+                                      const pmMember = teamMembers.find(t => t.id === p.pmId);
+                                      const pmName = pmMember?.name || 'None';
+                                      const pmJiraName = pmMember?.jiraName || pmName;
                                       const jiraPm = p.jiraSyncDetails?.projectManager || p.jiraSyncDetails?.assigneeName || '';
-                                      const isAligned = jiraPm ? pmName.toLowerCase().trim() === jiraPm.toLowerCase().trim() : true;
-                                      const matchedMember = jiraPm ? teamMembers.find(t => t.name.toLowerCase().trim() === jiraPm.toLowerCase().trim()) : null;
+                                      const isAligned = jiraPm ? pmJiraName.toLowerCase().trim() === jiraPm.toLowerCase().trim() : true;
+                                      const matchedMember = jiraPm ? teamMembers.find(t => 
+                                        t.name.toLowerCase().trim() === jiraPm.toLowerCase().trim() ||
+                                        (t.jiraName && t.jiraName.toLowerCase().trim() === jiraPm.toLowerCase().trim())
+                                      ) : null;
                                       return (
                                         <div className="flex items-center justify-between border-b border-slate-50 dark:border-slate-800 pb-1.5">
                                           <span className="text-slate-500">Project Owner (PM)</span>
@@ -2250,10 +2288,15 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
 
                                     {/* FA ALIGNMENT */}
                                     {(() => {
-                                      const faName = teamMembers.find(t => t.id === p.faId)?.name || 'None';
+                                      const faMember = teamMembers.find(t => t.id === p.faId);
+                                      const faName = faMember?.name || 'None';
+                                      const faJiraName = faMember?.jiraName || faName;
                                       const jiraFa = p.jiraSyncDetails?.functionalAnalyst || '';
-                                      const isAligned = jiraFa ? faName.toLowerCase().trim() === jiraFa.toLowerCase().trim() : true;
-                                      const matchedMember = jiraFa ? teamMembers.find(t => t.name.toLowerCase().trim() === jiraFa.toLowerCase().trim()) : null;
+                                      const isAligned = jiraFa ? faJiraName.toLowerCase().trim() === jiraFa.toLowerCase().trim() : true;
+                                      const matchedMember = jiraFa ? teamMembers.find(t => 
+                                        t.name.toLowerCase().trim() === jiraFa.toLowerCase().trim() ||
+                                        (t.jiraName && t.jiraName.toLowerCase().trim() === jiraFa.toLowerCase().trim())
+                                      ) : null;
                                       return (
                                         <div className="flex items-center justify-between border-b border-slate-50 dark:border-slate-800 pb-1.5">
                                           <span className="text-slate-500">Functional Analyst (FA)</span>
