@@ -156,7 +156,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       const riskO = userSettings.jiraRiskFieldOverride ? encodeURIComponent(userSettings.jiraRiskFieldOverride) : '';
       const sizeO = userSettings.jiraSizeFieldOverride ? encodeURIComponent(userSettings.jiraSizeFieldOverride) : '';
       const query = `?riskO=${riskO}&sizeO=${sizeO}`;
-      const res = await fetch(`/api/jira/issue/${encodeURIComponent(jiraKey.trim())}`, {
+      const res = await fetch(`/api/jira/issue/${encodeURIComponent(jiraKey.trim())}${query}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ field, value })

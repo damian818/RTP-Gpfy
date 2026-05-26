@@ -56,6 +56,15 @@ app.get('/api/data', async (req, res) => {
   }
 });
 
+// Global mock database for Jira Sandbox
+const mockJiraDb: Record<string, { summary: string; status: string; assigneeName: string; projectManager?: string; functionalAnalyst?: string; priority: string; dueDate?: string; risk?: string; marketSegment?: string; created?: string }> = {
+  'PROJ-101': { summary: 'Initial workspace preparation and DB handshake', status: 'In Progress', assigneeName: 'Damian Ortiz', projectManager: 'Damian Ortiz', functionalAnalyst: 'Jane Smith', priority: 'Low', dueDate: '2026-06-15', risk: 'Low', marketSegment: 'Mid-Market', created: '2026-05-10T12:00:00.000Z' },
+  'PROJ-102': { summary: 'Customer API design and onboarding parameters', status: 'Code Review', assigneeName: 'Jane Smith', projectManager: 'Jane Smith', functionalAnalyst: 'Bob Johnson', priority: 'Medium', dueDate: '2026-06-30', risk: 'Medium', marketSegment: 'Enterprise', created: '2026-04-20T10:30:00.000Z' },
+  'PROJ-103': { summary: 'Security review & compliance audit checklist', status: 'Blocked', assigneeName: 'Bob Johnson', projectManager: 'Bob Johnson', functionalAnalyst: 'Jane Smith', priority: 'High', dueDate: '2026-05-28', risk: 'High', marketSegment: 'Enterprise', created: '2026-05-01T09:15:00.000Z' },
+  'PROJ-104': { summary: 'Production load testing and telemetry integration', status: 'To Do', assigneeName: 'Alice Williams', projectManager: 'Alice Williams', functionalAnalyst: 'Bob Johnson', priority: 'Low', dueDate: '2026-07-10', risk: 'Low', marketSegment: 'Mid-Market', created: '2026-05-12T14:45:00.000Z' },
+  'PROJ-105': { summary: 'Enterprise single-sign-on setup and SAML assertion', status: 'Done', assigneeName: 'David Miller', projectManager: 'David Miller', functionalAnalyst: 'Alice Williams', priority: 'High', dueDate: '2026-05-20', risk: 'Medium', marketSegment: 'Enterprise', created: '2026-03-15T08:00:00.000Z' },
+};
+
 // Jira API Proxy / Sandbox Simulator Route
 app.get('/api/jira/issue/:key', async (req, res) => {
   try {
@@ -227,15 +236,7 @@ app.get('/api/jira/issue/:key', async (req, res) => {
     }
 
     // Default high-fidelity sandbox fallback
-    const mockDb: Record<string, { summary: string; status: string; assigneeName: string; projectManager?: string; functionalAnalyst?: string; priority: string; dueDate?: string; risk?: string; marketSegment?: string; created?: string }> = {
-      'PROJ-101': { summary: 'Initial workspace preparation and DB handshake', status: 'In Progress', assigneeName: 'Damian Ortiz', projectManager: 'Damian Ortiz', functionalAnalyst: 'Jane Smith', priority: 'Low', dueDate: '2026-06-15', risk: 'Low', marketSegment: 'Mid-Market', created: '2026-05-10T12:00:00.000Z' },
-      'PROJ-102': { summary: 'Customer API design and onboarding parameters', status: 'Code Review', assigneeName: 'Jane Smith', projectManager: 'Jane Smith', functionalAnalyst: 'Bob Johnson', priority: 'Medium', dueDate: '2026-06-30', risk: 'Medium', marketSegment: 'Enterprise', created: '2026-04-20T10:30:00.000Z' },
-      'PROJ-103': { summary: 'Security review & compliance audit checklist', status: 'Blocked', assigneeName: 'Bob Johnson', projectManager: 'Bob Johnson', functionalAnalyst: 'Jane Smith', priority: 'High', dueDate: '2026-05-28', risk: 'High', marketSegment: 'Enterprise', created: '2026-05-01T09:15:00.000Z' },
-      'PROJ-104': { summary: 'Production load testing and telemetry integration', status: 'To Do', assigneeName: 'Alice Williams', projectManager: 'Alice Williams', functionalAnalyst: 'Bob Johnson', priority: 'Low', dueDate: '2026-07-10', risk: 'Low', marketSegment: 'Mid-Market', created: '2026-05-12T14:45:00.000Z' },
-      'PROJ-105': { summary: 'Enterprise single-sign-on setup and SAML assertion', status: 'Done', assigneeName: 'David Miller', projectManager: 'David Miller', functionalAnalyst: 'Alice Williams', priority: 'High', dueDate: '2026-05-20', risk: 'Medium', marketSegment: 'Enterprise', created: '2026-03-15T08:00:00.000Z' },
-    };
-
-    const mockTicket = mockDb[cleanKey] || {
+    const mockTicket = mockJiraDb[cleanKey] || {
       summary: `Automated Ticket sync for ${cleanKey}`,
       status: 'In Progress',
       assigneeName: 'Damian PM',
@@ -300,6 +301,7 @@ app.post('/api/jira/issue/:key', async (req, res) => {
     const jiraToken = process.env.JIRA_API_TOKEN;
 
     // Try actual external request if credentials are set
+    let isExternalSuccess = false;
     if (jiraUrl && jiraUser && jiraToken) {
       try {
         console.log(`Jira credentials found. Attempting real JIRA update for ${cleanKey}...`);
@@ -365,9 +367,51 @@ app.post('/api/jira/issue/:key', async (req, res) => {
         });
 
         console.log(`JIRA API PUT response status code: ${responseData.statusCode}`);
+        if (responseData.statusCode === 204 || responseData.statusCode === 200) {
+           isExternalSuccess = true;
+        }
       } catch (err: any) {
         console.error('External JIRA write failed:', err.message);
       }
+    }
+
+    if (!isExternalSuccess) {
+      console.log(`Applying simulated update to mock sandbox for ${cleanKey}`);
+      // Fallback to local sandbox mock update
+      if (!mockJiraDb[cleanKey]) {
+        mockJiraDb[cleanKey] = {
+          summary: `Automated Ticket sync for ${cleanKey}`,
+          status: 'In Progress',
+          assigneeName: 'Damian PM',
+          projectManager: 'Damian PM',
+          functionalAnalyst: 'Alice Williams',
+          priority: 'P2 - Medium',
+          dueDate: new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString().split('T')[0],
+          risk: 'Medium',
+          marketSegment: 'Mid-Market',
+          created: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString()
+        };
+      }
+      
+      const m = mockJiraDb[cleanKey];
+      
+      if (field === 'status' || field === 'stage') {
+        m.status = value;
+      } else if (field === 'projectManager') {
+        m.projectManager = value;
+        m.assigneeName = value; // assuming PM is assignee
+      } else if (field === 'functionalAnalyst') {
+        m.functionalAnalyst = value;
+      } else if (field === 'risk' || field === 'riskLevel') {
+        m.risk = value;
+        m.priority = value;
+      } else if (field === 'marketSegment' || field === 'clientSize') {
+        m.marketSegment = value;
+      } else if (field === 'created' || field === 'projectStartDate') {
+        m.created = new Date(value).toISOString();
+      }
+
+      mockJiraDb[cleanKey] = m;
     }
 
     // Always return success with the synced values back to client
