@@ -416,6 +416,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [isSendingGChat, setIsSendingGChat] = useState(false);
   const [gChatStatus, setGChatStatus] = useState<'' | 'success' | 'error'>('');
   const [newProjectName, setNewProjectName] = useState('');
+  const [newProjectJiraKey, setNewProjectJiraKey] = useState('');
+  const [isPullingNewProjectJira, setIsPullingNewProjectJira] = useState(false);
   const [newProjectIsQP, setNewProjectIsQP] = useState(false);
   const [newProjectPM, setNewProjectPM] = useState('');
   const [newProjectFA, setNewProjectFA] = useState('');
@@ -900,6 +902,56 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     return bestMember;
   };
 
+  const handlePullNewProjectJira = async () => {
+    if (!newProjectJiraKey.trim()) return;
+    setIsPullingNewProjectJira(true);
+    
+    try {
+      const riskO = userSettings.jiraRiskFieldOverride ? encodeURIComponent(userSettings.jiraRiskFieldOverride) : '';
+      const sizeO = userSettings.jiraSizeFieldOverride ? encodeURIComponent(userSettings.jiraSizeFieldOverride) : '';
+      const query = `?riskO=${riskO}&sizeO=${sizeO}`;
+      
+      const res = await fetch(`/api/jira/issue/${encodeURIComponent(newProjectJiraKey.trim())}${query}`);
+      if (res.ok) {
+        const syncDetails = await res.json();
+        if (syncDetails.summary) {
+          setNewProjectName(syncDetails.summary);
+        }
+        
+        let foundStage = resolveStage(syncDetails.status, 'Initial');
+        setNewProjectStage(foundStage as StageName);
+        
+        if (syncDetails.created) {
+          setNewProjectStartDate(syncDetails.created.substring(0, 10));
+          setNewProjectInitialDate(syncDetails.created.substring(0, 10));
+        }
+
+        const pmName = syncDetails.projectManager || syncDetails.assigneeName || '';
+        if (pmName) {
+           const teamPM = teamMembers.find(t => (t.jiraName && t.jiraName.toLowerCase() === pmName.toLowerCase()) || t.name.toLowerCase() === pmName.toLowerCase());
+           if (teamPM) setNewProjectPM(teamPM.id);
+        }
+
+        const faName = syncDetails.functionalAnalyst || '';
+        if (faName) {
+           const teamFA = teamMembers.find(t => (t.jiraName && t.jiraName.toLowerCase() === faName.toLowerCase()) || t.name.toLowerCase() === faName.toLowerCase());
+           if (teamFA) setNewProjectFA(teamFA.id);
+        }
+        
+        const jiraSegment = syncDetails.marketSegment || 'Mid-Market';
+        const mappedSegment = jiraSegment.toLowerCase().includes('enterprise') ? 'Enterprise' : 'Mid-Market';
+        setNewProjectSize(mappedSegment as ClientSize);
+
+      } else {
+        setError(`Failed to fetch Jira Issue "${newProjectJiraKey}": ${res.status}`);
+      }
+    } catch (err: any) {
+      setError(`Failed to connect to Jira network: ${err.message}`);
+    } finally {
+      setIsPullingNewProjectJira(false);
+    }
+  };
+
   const handleAddProject = () => {
     if (!newProjectName.trim()) return;
 
@@ -913,6 +965,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     const newProj: Project = {
       id: `p${Math.random().toString(36).substr(2, 9)}`,
       name: newProjectName.trim(),
+      jiraKey: newProjectJiraKey ? newProjectJiraKey.toUpperCase().trim() : undefined,
       isQuickProject: newProjectIsQP,
       pmId: newProjectPM || getSuggestedMember({ clientSize: newProjectSize }, 'PM'),
       faId: newProjectFA || getSuggestedMember({ clientSize: newProjectSize }, 'FA'),
@@ -926,6 +979,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     
     setLocalProjects([newProj, ...localProjects]);
     setNewProjectName('');
+    setNewProjectJiraKey('');
     setNewProjectIsQP(false);
     setNewProjectPM('');
     setNewProjectFA('');
@@ -1497,6 +1551,28 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                 </div>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="md:col-span-2">
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Jira Ticket (Optional)</label>
+                    <div className="flex gap-2">
+                      <input 
+                        type="text" 
+                        value={newProjectJiraKey}
+                        onChange={e => setNewProjectJiraKey(e.target.value.toUpperCase())}
+                        onKeyDown={e => { if (e.key === 'Enter') handlePullNewProjectJira(); }}
+                        placeholder="e.g. PROJ-123"
+                        className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white text-sm uppercase"
+                      />
+                      <button
+                        onClick={handlePullNewProjectJira}
+                        disabled={!newProjectJiraKey.trim() || isPullingNewProjectJira}
+                        className="bg-blue-100 hover:bg-blue-200 text-blue-700 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 dark:text-blue-400 font-bold text-xs px-4 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center min-w-[70px]"
+                        title="Pull details from Jira"
+                      >
+                        {isPullingNewProjectJira ? <Loader2 size={14} className="animate-spin" /> : 'Connect'}
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="md:col-span-2">
                     <div className="flex justify-between items-end mb-1.5 ml-1">
                       <label className="block text-[10px] uppercase font-bold text-slate-400">Project Name</label>
