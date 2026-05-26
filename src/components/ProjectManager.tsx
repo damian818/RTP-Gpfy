@@ -17,6 +17,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     setLocalProjects(projects);
   }, [projects]);
   const [error, setError] = useState<string | null>(null);
+  const [jiraSuccessMsg, setJiraSuccessMsg] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   // Jira Integration States
@@ -152,16 +153,31 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
 
   const handlePushToJira = async (projectId: string, jiraKey: string, field: string, value: string) => {
     setIsSyncingJira(projectId);
+    setJiraSuccessMsg(null);
     try {
+      let payloadValue = value;
+      if (field === 'stage' && matrix && matrix.length > 0) {
+        const stageConfig = matrix.find(
+          stg => stg.stageName.toLowerCase().trim() === value.toLowerCase().trim()
+        );
+        if (stageConfig && stageConfig.jiraStatus) {
+           payloadValue = stageConfig.jiraStatus;
+        }
+      }
+
       const riskO = userSettings.jiraRiskFieldOverride ? encodeURIComponent(userSettings.jiraRiskFieldOverride) : '';
       const sizeO = userSettings.jiraSizeFieldOverride ? encodeURIComponent(userSettings.jiraSizeFieldOverride) : '';
       const query = `?riskO=${riskO}&sizeO=${sizeO}`;
       const res = await fetch(`/api/jira/issue/${encodeURIComponent(jiraKey.trim())}${query}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ field, value })
+        body: JSON.stringify({ field, value: payloadValue })
       });
       if (res.ok) {
+        const data = await res.json();
+        setJiraSuccessMsg(data.message || `Push to Jira successful for ${jiraKey}`);
+        setTimeout(() => setJiraSuccessMsg(null), 5000);
+
         // Refresh Jira sync details after pushing
         const getRes = await fetch(`/api/jira/issue/${encodeURIComponent(jiraKey.trim())}${query}`);
         if (getRes.ok) {
@@ -1410,6 +1426,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             <div className="bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-400 px-3 py-1.5 rounded flex items-center gap-2 text-sm animate-pulse">
               <AlertCircle size={16} />
               {error}
+            </div>
+          )}
+          {jiraSuccessMsg && (
+            <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 px-3 py-1.5 rounded flex items-center gap-2 text-sm animate-pulse">
+              <CheckCircle2 size={16} />
+              {jiraSuccessMsg}
             </div>
           )}
         </div>
