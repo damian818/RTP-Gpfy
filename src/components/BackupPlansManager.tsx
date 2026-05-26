@@ -1,0 +1,368 @@
+import React, { useState, useEffect } from 'react';
+import { Project, TeamMember, BackupPlan, BackupCoverage, UserSettings } from '../types';
+import { Plus, Trash2, Calendar, ShieldAlert, CheckCircle2, Loader2, Send } from 'lucide-react';
+import { differenceInDays, format, isWithinInterval, parseISO } from 'date-fns';
+import { v4 as uuidv4 } from 'uuid';
+import { motion } from 'motion/react';
+import { api } from '../services/api';
+
+interface BackupPlansManagerProps {
+  projects: Project[];
+  teamMembers: TeamMember[];
+  currentUserEmail: string;
+  userSettings: UserSettings;
+  backupPlans: BackupPlan[];
+  onUpdatePlans: (plans: BackupPlan[]) => void;
+}
+
+export function BackupPlansManager({ projects, teamMembers, currentUserEmail, userSettings, backupPlans, onUpdatePlans }: BackupPlansManagerProps) {
+  const [plans, setPlans] = useState<BackupPlan[]>(backupPlans);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [showNewPlanModal, setShowNewPlanModal] = useState(false);
+
+  // New Plan State
+  const [newPlanStartDate, setNewPlanStartDate] = useState('');
+  const [newPlanEndDate, setNewPlanEndDate] = useState('');
+  const [newPlanCoverages, setNewPlanCoverages] = useState<BackupCoverage[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  
+  const currentUser = teamMembers.find(t => t.email === currentUserEmail) || teamMembers[0];
+
+  useEffect(() => {
+    setPlans(backupPlans);
+  }, [backupPlans]);
+
+  const savePlans = async (newPlans: BackupPlan[]) => {
+    setIsSaving(true);
+    await api.saveBackupPlans(newPlans);
+    setPlans(newPlans);
+    onUpdatePlans(newPlans);
+    setIsSaving(false);
+  };
+
+  const handleAddCoverage = () => {
+    if (!selectedProjectId) return;
+    const proj = projects.find(p => p.id === selectedProjectId);
+    if (!proj) return;
+    
+    // Prevent duplicates
+    if (newPlanCoverages.find(c => c.projectId === selectedProjectId)) return;
+
+    setNewPlanCoverages([...newPlanCoverages, {
+      id: uuidv4(),
+      projectId: selectedProjectId,
+      actionRequired: ''
+    }]);
+    setSelectedProjectId('');
+  };
+
+  const updateCoverage = (id: string, field: keyof BackupCoverage, value: string) => {
+    setNewPlanCoverages(newPlanCoverages.map(c => c.id === id ? { ...c, [field]: value } : c));
+  };
+
+  const removeCoverage = (id: string) => {
+    setNewPlanCoverages(newPlanCoverages.map(c => c.id === id ? { ...c, isDeleted: true } : c).filter((c: any) => !c.isDeleted));
+  };
+
+  const handleCreatePlan = async () => {
+    if (!newPlanStartDate || !newPlanEndDate || newPlanCoverages.length === 0) return;
+
+    const newPlan: BackupPlan = {
+      id: uuidv4(),
+      startDate: newPlanStartDate,
+      endDate: newPlanEndDate,
+      createdBy: currentUser?.id || '',
+      coverages: newPlanCoverages
+    };
+
+    const updatedPlans = [...plans, newPlan];
+    await savePlans(updatedPlans);
+    
+    // Attempt webhook generic payload
+    if (userSettings.gChatWebhookUrl || userSettings.nudgeWebhookUrl) {
+      // Find a webhook - preferentially gChat one, or whichever exists
+      const webhookUrls = [userSettings.gChatWebhookUrl, userSettings.nudgeWebhookUrl].filter(Boolean);
+      for (const url of webhookUrls) {
+        if (!url) continue;
+        try {
+          const authorName = currentUser?.name || 'A team member';
+          let messageLines = `*New Backup Plan created by ${authorName}*\n`;
+          messageLines += `*Dates:* ${newPlanStartDate} to ${newPlanEndDate}\n\n`;
+          
+          for (const cov of newPlanCoverages) {
+            const p = projects.find(x => x.id === cov.projectId);
+            const pm = teamMembers.find(x => x.id === cov.backupPmId);
+            const fa = teamMembers.find(x => x.id === cov.backupFaId);
+            messageLines += `• *Project:* ${p?.name || 'Unknown'}\n`;
+            if (pm) messageLines += `  - *Backup PM:* ${pm.name}\n`;
+            if (fa) messageLines += `  - *Backup FA:* ${fa.name}\n`;
+            if (cov.actionRequired) messageLines += `  - *Action:* ${cov.actionRequired}\n`;
+          }
+          
+          await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: messageLines })
+          });
+        } catch (e) {
+          console.error('Failed to notify webhook', e);
+        }
+      }
+    }
+
+    setShowNewPlanModal(false);
+    setNewPlanCoverages([]);
+    setNewPlanStartDate('');
+    setNewPlanEndDate('');
+  };
+
+  const handleDeletePlan = async (id: string) => {
+    if (!confirm('Delete this backup plan?')) return;
+    const updated = plans.filter(p => p.id !== id);
+    await savePlans(updated);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12 text-slate-400">
+        <Loader2 className="w-8 h-8 animate-spin mb-4 text-cyan-500" />
+        <p className="text-sm">Loading backup plans...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+            <ShieldAlert className="text-cyan-500" size={24} />
+            Backup Plans
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Manage project coverage for planned time off.</p>
+        </div>
+        <button
+          onClick={() => setShowNewPlanModal(true)}
+          className="flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95"
+        >
+          <Plus size={16} />
+          New Backup Plan
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {plans.length === 0 ? (
+          <div className="col-span-1 lg:col-span-2 text-center p-12 border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+            <p className="text-sm text-slate-500">No backup plans created yet.</p>
+          </div>
+        ) : (
+          plans.sort((a,b) => b.startDate.localeCompare(a.startDate)).map(plan => {
+            const author = teamMembers.find(t => t.id === plan.createdBy);
+            const today = new Date();
+            const isActive = isWithinInterval(today, { 
+              start: parseISO(plan.startDate), 
+              end: parseISO(plan.endDate) 
+            });
+            const isPast = new Date(plan.endDate) < today;
+            
+            return (
+              <motion.div 
+                key={plan.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className={`bg-white dark:bg-slate-900 border rounded-xl p-5 shadow-sm space-y-4 ${
+                  isActive ? 'border-cyan-500/50 shadow-cyan-500/10' : 'border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                <div className="flex justify-between items-start">
+                  <div className="flex gap-3 items-center">
+                    <div className={`p-2 rounded-lg ${isActive ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-400' : isPast ? 'bg-slate-100 dark:bg-slate-800 text-slate-400' : 'bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400'}`}>
+                      <Calendar size={20} />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-slate-800 dark:text-slate-100 line-clamp-1">{author?.name || 'Unknown'}'s Coverage</h3>
+                      <p className="text-xs text-slate-500">{format(parseISO(plan.startDate), 'MMM d, yyyy')} - {format(parseISO(plan.endDate), 'MMM d, yyyy')}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {isActive && <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400 rounded-full">Active</span>}
+                    <button onClick={() => handleDeletePlan(plan.id)} className="text-slate-400 hover:text-red-500 transition-colors p-1" title="Delete Plan">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {plan.coverages.map(cov => {
+                    const p = projects.find(x => x.id === cov.projectId);
+                    const pm = teamMembers.find(x => x.id === cov.backupPmId);
+                    const fa = teamMembers.find(x => x.id === cov.backupFaId);
+                    
+                    return (
+                      <div key={cov.id} className="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-lg p-3 text-sm">
+                        <div className="font-semibold text-slate-700 dark:text-slate-200 mb-1">{p?.name || 'Unknown Project'}</div>
+                        <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-400 mb-2">
+                          <div><span className="font-semibold">PM Backup:</span> {pm?.name || '-'}</div>
+                          <div><span className="font-semibold">FA Backup:</span> {fa?.name || '-'}</div>
+                        </div>
+                        {cov.actionRequired && (
+                          <div className="text-[11px] text-slate-500 bg-white dark:bg-slate-900 p-2 border border-slate-100 dark:border-slate-800 rounded">
+                            <span className="font-bold uppercase">Action:</span> {cov.actionRequired}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            );
+          })
+        )}
+      </div>
+
+      {showNewPlanModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <motion.div 
+            initial={{ scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          >
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <ShieldAlert className="text-cyan-500" size={18}/>
+                Create Backup Plan
+              </h3>
+              <button 
+                onClick={() => setShowNewPlanModal(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+              >
+                <Trash2 size={18} />
+              </button>
+            </div>
+            
+            <div className="p-6 overflow-y-auto flex-1 space-y-6">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">Start Date</label>
+                  <input 
+                    type="date"
+                    value={newPlanStartDate}
+                    onChange={e => setNewPlanStartDate(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-cyan-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">End Date</label>
+                  <input 
+                    type="date"
+                    value={newPlanEndDate}
+                    onChange={e => setNewPlanEndDate(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-cyan-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">Projects to Cover</label>
+                <div className="flex gap-2 mb-4">
+                  <select 
+                    value={selectedProjectId}
+                    onChange={e => setSelectedProjectId(e.target.value)}
+                    className="flex-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-cyan-500"
+                  >
+                    <option value="">-- Select Project --</option>
+                    {projects.filter(p => !newPlanCoverages.find(c => c.projectId === p.id)).map(p => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                  <button 
+                    onClick={handleAddCoverage}
+                    disabled={!selectedProjectId}
+                    className="bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-4 py-2 rounded-lg font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Add
+                  </button>
+                </div>
+
+                <div className="space-y-4">
+                  {newPlanCoverages.map(cov => {
+                    const p = projects.find(x => x.id === cov.projectId);
+                    return (
+                      <div key={cov.id} className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 relative">
+                        <button 
+                          onClick={() => removeCoverage(cov.id)}
+                          className="absolute -right-2 -top-2 bg-red-100 text-red-600 hover:bg-red-200 p-1.5 rounded-full border border-red-200 shadow-sm"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                        <div className="font-bold text-slate-800 dark:text-slate-200 mb-3 ml-1">{p?.name}</div>
+                        
+                        <div className="grid grid-cols-2 gap-4 mb-3">
+                          <div>
+                            <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">PM Backup</label>
+                            <select 
+                              value={cov.backupPmId || ''}
+                              onChange={e => updateCoverage(cov.id, 'backupPmId', e.target.value)}
+                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded p-1.5 text-xs outline-none focus:border-cyan-500"
+                            >
+                              <option value="">None</option>
+                              {teamMembers.filter(t => t.roles.includes('PM')).map(t => (
+                                <option key={t.id} value={t.id}>{t.name}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">FA Backup</label>
+                            <select 
+                              value={cov.backupFaId || ''}
+                              onChange={e => updateCoverage(cov.id, 'backupFaId', e.target.value)}
+                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded p-1.5 text-xs outline-none focus:border-cyan-500"
+                            >
+                              <option value="">None</option>
+                              {teamMembers.filter(t => t.roles.includes('FA')).map(t => (
+                                <option key={t.id} value={t.id}>{t.name}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Action / Description</label>
+                          <input 
+                            type="text"
+                            placeholder="e.g. Please lead the kick-off call on Tuesday..."
+                            value={cov.actionRequired}
+                            onChange={e => updateCoverage(cov.id, 'actionRequired', e.target.value)}
+                            className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded p-1.5 text-xs outline-none focus:border-cyan-500"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+            
+            <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex justify-end gap-3">
+              <button 
+                onClick={() => setShowNewPlanModal(false)}
+                className="px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700 rounded-lg"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={handleCreatePlan}
+                disabled={!newPlanStartDate || !newPlanEndDate || newPlanCoverages.length === 0 || isSaving}
+                className="flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-6 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSaving ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                Create & Notify
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </div>
+  );
+}

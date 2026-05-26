@@ -130,6 +130,22 @@ export interface ProjectForecast extends Project {
   forecast: WeeklyForecast[];
 }
 
+export interface BackupCoverage {
+  id: string;
+  projectId: string;
+  backupPmId?: string;
+  backupFaId?: string;
+  actionRequired: string;
+}
+
+export interface BackupPlan {
+  id: string;
+  startDate: string;
+  endDate: string;
+  createdBy: string;
+  coverages: BackupCoverage[];
+}
+
 export interface TeamMemberForecast extends TeamMember {
   activeProjectsCount: number;
   enterpriseCount: number;

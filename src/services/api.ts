@@ -154,5 +154,52 @@ export const api = {
       console.error('Save Global Settings Error:', err);
       return false;
     }
+  },
+
+  async getBackupPlans(): Promise<any[]> {
+    try {
+      const { data, error } = await supabase
+        .from('app_state')
+        .select('*')
+        .eq('id', 3)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (data && data.projects && Array.isArray(data.projects)) {
+        return data.projects;
+      }
+      return [];
+    } catch (err) {
+      console.error('Fetch Backup Plans Error:', err);
+      return [];
+    }
+  },
+
+  async saveBackupPlans(plans: any[]): Promise<boolean> {
+    try {
+      const payload: any = { 
+        id: 3, 
+        projects: plans, 
+        updated_at: new Date().toISOString()
+      };
+
+      let { error } = await supabase
+        .from('app_state')
+        .upsert(payload, { onConflict: 'id' });
+
+      if (error && error.code === 'PGRST204') {
+        const { error: retryError } = await supabase
+          .from('app_state')
+          .upsert(payload, { onConflict: 'id' });
+        error = retryError;
+      }
+
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error('Save Backup Plans Error:', err);
+      return false;
+    }
   }
 };

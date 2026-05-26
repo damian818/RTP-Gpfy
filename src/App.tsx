@@ -8,11 +8,12 @@ import { ToggleSwitch } from './components/ToggleSwitch';
 import { ProjectManager } from './components/ProjectManager';
 import { MatrixManager } from './components/MatrixManager';
 import { TeamManager } from './components/TeamManager';
+import { BackupPlansManager } from './components/BackupPlansManager';
 import { Chatbot } from './components/Chatbot';
 import { differenceInWeeks, isValid, parseISO } from 'date-fns';
 import { Reports } from './components/Reports';
-import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut, User, Activity } from 'lucide-react';
-import { Project, TeamMember, StageStandard, AssignmentChange, ProjectForecast, UserSettings } from './types';
+import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut, User, Activity, Umbrella } from 'lucide-react';
+import { Project, TeamMember, StageStandard, AssignmentChange, ProjectForecast, UserSettings, BackupPlan } from './types';
 import { api } from './services/api';
 import { motion, AnimatePresence } from 'motion/react';
 import { supabase } from './lib/supabase';
@@ -109,6 +110,7 @@ export default function App() {
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [matrix, setMatrix] = useState<StageStandard[]>([]);
   const [history, setHistory] = useState<AssignmentChange[]>([]);
+  const [backupPlans, setBackupPlans] = useState<BackupPlan[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -353,6 +355,7 @@ export default function App() {
     const loadData = async () => {
       try {
         const data = await api.getData();
+        const bkpPlans = await api.getBackupPlans();
         // Filter out system stages from the matrix on load
         const systemStages = ['On Hold', 'Churned', 'Done'];
         const filteredMatrix = (data.matrix || []).filter(m => !systemStages.includes(m.stageName));
@@ -360,6 +363,7 @@ export default function App() {
         setTeam(data.team);
         setMatrix(filteredMatrix);
         setHistory(data.history || []);
+        setBackupPlans(bkpPlans || []);
 
         // Load global settings from Supabase
         try {
@@ -541,6 +545,11 @@ export default function App() {
           <button title="Project Roster" onClick={() => { setActiveTab('projects'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'projects' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
             <ListTodo size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Project Roster</span>}
           </button>
+          
+          <button title="Backup Plans" onClick={() => { setActiveTab('backups'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'backups' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <Umbrella size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Backup Plans</span>}
+          </button>
+
           {isManager && (
             <button title="Performance Reports" onClick={() => { setActiveTab('reports'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'reports' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
               <BarChart3 size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Performance Reports</span>}
@@ -935,6 +944,7 @@ export default function App() {
                   globalIncludeInactive={includeInactive}
                   globalFilterMyProjects={filterMyProjects}
                   userSettings={userSettings}
+                  backupPlans={backupPlans}
                 />
               </div>
             )}
@@ -967,6 +977,19 @@ export default function App() {
               <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-1">Standards Matrix</h2>
                 <MatrixManager matrix={matrix} onUpdateMatrix={handleUpdateMatrix} isSaving={isSaving} />
+              </div>
+            )}
+
+            {activeTab === 'backups' && (
+              <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+                <BackupPlansManager 
+                  projects={projects}
+                  teamMembers={team}
+                  currentUserEmail={user?.email || ''}
+                  userSettings={userSettings}
+                  backupPlans={backupPlans}
+                  onUpdatePlans={setBackupPlans}
+                />
               </div>
             )}
 

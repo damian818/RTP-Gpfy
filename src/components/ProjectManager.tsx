@@ -1,14 +1,14 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard, AssignmentChange, UserSettings } from '../types';
-import { format, parseISO, isValid, addWeeks, differenceInWeeks, differenceInDays } from 'date-fns';
-import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing, MessageSquare, Sparkles, Award, AlertTriangle, X, Send, RefreshCw, ArrowRight, Link2 } from 'lucide-react';
+import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard, AssignmentChange, UserSettings, BackupPlan } from '../types';
+import { format, parseISO, isValid, addWeeks, differenceInWeeks, differenceInDays, isWithinInterval } from 'date-fns';
+import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing, MessageSquare, Sparkles, Award, AlertTriangle, X, Send, RefreshCw, ArrowRight, Link2, Umbrella } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { generateProjectSummary } from '../services/geminiService';
 
 import { getExpectedDuration } from '../lib/domain';
 
-export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history, currentMemberId, isManager = false, globalIncludeInactive = true, globalFilterMyProjects = false, userSettings }: { projects: Project[], teamMembers: TeamMember[], forecasts: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[], currentMemberId?: string, isManager?: boolean, globalIncludeInactive?: boolean, globalFilterMyProjects?: boolean, userSettings: UserSettings }) {
+export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProjects, matrix, isSaving, history, currentMemberId, isManager = false, globalIncludeInactive = true, globalFilterMyProjects = false, userSettings, backupPlans = [] }: { projects: Project[], teamMembers: TeamMember[], forecasts?: TeamMemberForecast[], onUpdateProjects: (p: Project[], c: AssignmentChange[]) => void, matrix: StageStandard[], isSaving?: boolean, history: AssignmentChange[], currentMemberId?: string, isManager?: boolean, globalIncludeInactive?: boolean, globalFilterMyProjects?: boolean, userSettings: UserSettings, backupPlans?: BackupPlan[] }) {
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
   const gChatWebhookUrl = userSettings.gChatWebhookUrl;
 
@@ -1823,6 +1823,21 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
               const daysSinceLastUpdate = lastUpdateDate && isValid(lastUpdateDate) ? differenceInDays(new Date(), lastUpdateDate) : 0;
               const isStale = daysSinceLastUpdate >= (userSettings.staleDays || 7) && p.stage !== 'Done' && p.stage !== 'On Hold' && p.isChurned !== true && p.isCompleted !== true && p.isOnHold !== true;
 
+              const today = new Date();
+              const activeBackup = backupPlans?.find(bp => {
+                try {
+                  const start = parseISO(bp.startDate);
+                  const end = parseISO(bp.endDate);
+                  if (!isValid(start) || !isValid(end)) return false;
+                  return isWithinInterval(today, { start, end }) && bp.coverages.some(c => c.projectId === p.id);
+                } catch {
+                  return false;
+                }
+              });
+              const coverage = activeBackup?.coverages.find(c => c.projectId === p.id);
+              const backupPm = coverage?.backupPmId ? teamMembers.find(t => t.id === coverage.backupPmId) : null;
+              const backupFa = coverage?.backupFaId ? teamMembers.find(t => t.id === coverage.backupFaId) : null;
+
               return (
                 <React.Fragment key={p.id}>
                   <tr className={cn(
@@ -1934,12 +1949,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                         </button>
                       </div>
                     </td>
-                    <td className="p-1 px-1.5">
+                    <td className="p-1 px-1.5 align-top">
                        <select 
                          value={p.pmId} 
                          onChange={e => handleUpdate(p.id, 'pmId', e.target.value)} 
                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                         className={cn("w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors", backupPm && "line-through text-slate-400 dark:text-slate-500")}
                        >
                          {p.pmId === '' && <option value="">PM</option>}
                          {teamMembers.filter(t => t.roles.includes('PM') && (t.isActive !== false || t.id === p.pmId)).map(tm => (
@@ -1948,13 +1963,19 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                            </option>
                          ))}
                        </select>
+                       {backupPm && (
+                         <div className="text-[10px] text-cyan-600 dark:text-cyan-400 italic font-bold mt-1 flex items-center gap-1 leading-tight flex-wrap" title={`Backup: ${coverage?.actionRequired || ''}`}>
+                            <Umbrella size={10} className="shrink-0" />
+                            {backupPm.name}
+                         </div>
+                       )}
                      </td>
-                     <td className="p-1 px-1.5">
+                     <td className="p-1 px-1.5 align-top">
                        <select 
                          value={p.faId} 
                          onChange={e => handleUpdate(p.id, 'faId', e.target.value)} 
                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                         className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                         className={cn("w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors", backupFa && "line-through text-slate-400 dark:text-slate-500")}
                        >
                          {p.faId === '' && <option value="">FA</option>}
                          {teamMembers.filter(t => t.roles.includes('FA') && (t.isActive !== false || t.id === p.faId)).map(tm => (
@@ -1963,6 +1984,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                            </option>
                          ))}
                        </select>
+                       {backupFa && (
+                         <div className="text-[10px] text-cyan-600 dark:text-cyan-400 italic font-bold mt-1 flex items-center gap-1 leading-tight flex-wrap" title={`Backup: ${coverage?.actionRequired || ''}`}>
+                            <Umbrella size={10} className="shrink-0" />
+                            {backupFa.name}
+                         </div>
+                       )}
                      </td>
                      <td className="p-1 px-1.5">
                        <select 
