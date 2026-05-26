@@ -5,19 +5,30 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL;
-const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
+let supabaseClient: any = null;
 
-if (!supabaseUrl || !supabaseKey) {
-  console.warn('Supabase credentials missing in server environment!');
+function getSupabase() {
+  if (!supabaseClient) {
+    const url = process.env.VITE_SUPABASE_URL;
+    const key = process.env.VITE_SUPABASE_ANON_KEY;
+    if (!url || !key) {
+      throw new Error('Supabase URL and Anon Key are required environment variables.');
+    }
+    supabaseClient = createClient(url, key);
+  }
+  return supabaseClient;
 }
-
-const supabase = createClient(supabaseUrl || '', supabaseKey || '');
 
 // Test connection on startup in a non-blocking way
 (async () => {
   try {
-    const { error } = await supabase.from('app_state').select('id').limit(1);
+    const url = process.env.VITE_SUPABASE_URL;
+    const key = process.env.VITE_SUPABASE_ANON_KEY;
+    if (!url || !key) {
+      console.warn('Supabase credentials missing. Postponing connection test.');
+      return;
+    }
+    const { error } = await getSupabase().from('app_state').select('id').limit(1);
     if (error) {
       console.error('Supabase connection test failed:', error.message);
     } else {
@@ -36,12 +47,14 @@ app.use(express.json());
 // Supabase API routes
 app.get('/api/data', async (req, res) => {
   try {
-    if (!supabaseUrl || !supabaseKey) {
-      return res.status(500).json({ error: 'Supabase configuration missing', details: 'VITE_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY not set' });
+    const url = process.env.VITE_SUPABASE_URL;
+    const key = process.env.VITE_SUPABASE_ANON_KEY;
+    if (!url || !key) {
+      return res.status(500).json({ error: 'Supabase configuration missing', details: 'VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY not set' });
     }
 
     console.log('GET /api/data - Fetching from Supabase...');
-    const { data, error } = await supabase
+    const { data, error } = await getSupabase()
       .from('app_state')
       .select('team, projects, matrix')
       .eq('id', 1)
@@ -150,14 +163,16 @@ app.get('/api/jira/issue/:key', async (req, res) => {
 
 app.post('/api/save', async (req, res) => {
   try {
-    if (!supabaseUrl || !supabaseKey) {
+    const url = process.env.VITE_SUPABASE_URL;
+    const key = process.env.VITE_SUPABASE_ANON_KEY;
+    if (!url || !key) {
       return res.status(500).json({ error: 'Supabase configuration missing' });
     }
 
     const { team, projects, matrix } = req.body;
     console.log('POST /api/save - Saving data to Supabase...', { teamSize: team?.length });
 
-    const { error } = await supabase
+    const { error } = await getSupabase()
       .from('app_state')
       .upsert({ 
         id: 1, 
