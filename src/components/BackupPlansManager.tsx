@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Project, TeamMember, BackupPlan, BackupCoverage, UserSettings } from '../types';
-import { Plus, Trash2, Calendar, ShieldAlert, CheckCircle2, Loader2, Send } from 'lucide-react';
+import { Plus, Trash2, Calendar, ShieldAlert, CheckCircle2, Loader2, Send, Edit, MessageSquare, Save } from 'lucide-react';
 import { differenceInDays, format, isWithinInterval, parseISO } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
 import { motion } from 'motion/react';
@@ -20,6 +20,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showNewPlanModal, setShowNewPlanModal] = useState(false);
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
 
   // New Plan State
   const [newPlanStartDate, setNewPlanStartDate] = useState('');
@@ -28,6 +29,11 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [outOfOfficeId, setOutOfOfficeId] = useState<string>('');
   
+  // Notification Modal State
+  const [showNotificationModal, setShowNotificationModal] = useState(false);
+  const [notificationMessage, setNotificationMessage] = useState('');
+  const [isSendingNotification, setIsSendingNotification] = useState(false);
+
   const currentUser = teamMembers.find(t => t.email === currentUserEmail) || teamMembers[0];
 
   useEffect(() => {
@@ -91,58 +97,105 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
     setNewPlanCoverages(newPlanCoverages.map(c => c.id === id ? { ...c, isDeleted: true } : c).filter((c: any) => !c.isDeleted));
   };
 
-  const handleCreatePlan = async () => {
+  const handleEditPlan = (plan: BackupPlan) => {
+     setEditingPlanId(plan.id);
+     setNewPlanStartDate(plan.startDate);
+     setNewPlanEndDate(plan.endDate);
+     setNewPlanCoverages(plan.coverages);
+     setOutOfOfficeId(plan.outOfOfficeMemberId || '');
+     setShowNewPlanModal(true);
+  };
+
+  const generateMessagePreview = (plan: BackupPlan) => {
+    const outOfOfficeMember = teamMembers.find(t => t.id === plan.outOfOfficeMemberId);
+    const authorName = currentUser?.name || 'A team member';
+    const oooName = outOfOfficeMember?.name || authorName;
+
+    let messageLines = `⛱️ *Backup Coverage Plan for ${oooName}*\n`;
+    messageLines += `📅 *Dates:* ${plan.startDate} to ${plan.endDate}\n\n`;
+    messageLines += `*Covered Projects:*\n`;
+    
+    for (const cov of plan.coverages) {
+      const p = projects.find(x => x.id === cov.projectId);
+      const pm = teamMembers.find(x => x.id === cov.backupPmId);
+      const fa = teamMembers.find(x => x.id === cov.backupFaId);
+      messageLines += `• *${p?.name || 'Unknown Project'}*\n`;
+      if (pm) messageLines += `   - *PM:* ${pm.name}\n`;
+      if (fa) messageLines += `   - *FA:* ${fa.name}\n`;
+      if (cov.actionRequired) messageLines += `   - *Notes:* ${cov.actionRequired}\n`;
+    }
+    return messageLines;
+  };
+
+  const handleReviewNotification = (plan: BackupPlan) => {
+     setNotificationMessage(generateMessagePreview(plan));
+     setShowNotificationModal(true);
+  };
+
+  const handleSavePlan = async (withNotify: boolean) => {
     if (!newPlanStartDate || !newPlanEndDate || newPlanCoverages.length === 0) return;
 
-    const newPlan: BackupPlan = {
-      id: uuidv4(),
-      startDate: newPlanStartDate,
-      endDate: newPlanEndDate,
-      createdBy: currentUser?.id || '',
-      outOfOfficeMemberId: outOfOfficeId,
-      coverages: newPlanCoverages
-    };
+    let updatedPlans = [];
+    let savedPlan: BackupPlan;
 
-    const updatedPlans = [...plans, newPlan];
+    if (editingPlanId) {
+      updatedPlans = plans.map(p => p.id === editingPlanId ? {
+        ...p,
+        startDate: newPlanStartDate,
+        endDate: newPlanEndDate,
+        outOfOfficeMemberId: outOfOfficeId,
+        coverages: newPlanCoverages
+      } : p);
+      savedPlan = updatedPlans.find(p => p.id === editingPlanId)!;
+    } else {
+      savedPlan = {
+        id: uuidv4(),
+        startDate: newPlanStartDate,
+        endDate: newPlanEndDate,
+        createdBy: currentUser?.id || '',
+        outOfOfficeMemberId: outOfOfficeId,
+        coverages: newPlanCoverages
+      };
+      updatedPlans = [...plans, savedPlan];
+    }
+
     await savePlans(updatedPlans);
-    
-    // Attempt webhook generic payload
+
+    closeModals();
+
+    if (withNotify) {
+      handleReviewNotification(savedPlan);
+    }
+  };
+
+  const closeModals = () => {
+    setShowNewPlanModal(false);
+    setNewPlanCoverages([]);
+    setNewPlanStartDate('');
+    setNewPlanEndDate('');
+    setOutOfOfficeId('');
+    setEditingPlanId(null);
+  };
+
+  const handleSendNotification = async () => {
+    setIsSendingNotification(true);
     if (userSettings.gChatWebhookUrl || userSettings.nudgeWebhookUrl) {
-      // Find a webhook - preferentially gChat one, or whichever exists
       const webhookUrls = [userSettings.gChatWebhookUrl, userSettings.nudgeWebhookUrl].filter(Boolean);
       for (const url of webhookUrls) {
         if (!url) continue;
         try {
-          const authorName = currentUser?.name || 'A team member';
-          let messageLines = `*New Backup Plan created by ${authorName}*\n`;
-          messageLines += `*Dates:* ${newPlanStartDate} to ${newPlanEndDate}\n\n`;
-          
-          for (const cov of newPlanCoverages) {
-            const p = projects.find(x => x.id === cov.projectId);
-            const pm = teamMembers.find(x => x.id === cov.backupPmId);
-            const fa = teamMembers.find(x => x.id === cov.backupFaId);
-            messageLines += `• *Project:* ${p?.name || 'Unknown'}\n`;
-            if (pm) messageLines += `  - *Backup PM:* ${pm.name}\n`;
-            if (fa) messageLines += `  - *Backup FA:* ${fa.name}\n`;
-            if (cov.actionRequired) messageLines += `  - *Action:* ${cov.actionRequired}\n`;
-          }
-          
           await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: messageLines })
+            body: JSON.stringify({ text: notificationMessage })
           });
         } catch (e) {
           console.error('Failed to notify webhook', e);
         }
       }
     }
-
-    setShowNewPlanModal(false);
-    setNewPlanCoverages([]);
-    setNewPlanStartDate('');
-    setNewPlanEndDate('');
-    setOutOfOfficeId('');
+    setIsSendingNotification(false);
+    setShowNotificationModal(false);
   };
 
   const handleDeletePlan = async (id: string) => {
@@ -160,6 +213,8 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
     );
   }
 
+  const isDatesValid = newPlanStartDate && newPlanEndDate && new Date(newPlanStartDate) <= new Date(newPlanEndDate);
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -171,7 +226,14 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Manage project coverage for planned time off.</p>
         </div>
         <button
-          onClick={() => setShowNewPlanModal(true)}
+          onClick={() => {
+            setEditingPlanId(null);
+            setNewPlanStartDate('');
+            setNewPlanEndDate('');
+            setNewPlanCoverages([]);
+            setOutOfOfficeId('');
+            setShowNewPlanModal(true);
+          }}
           className="flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95"
         >
           <Plus size={16} />
@@ -190,11 +252,14 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
             const author = teamMembers.find(t => t.id === plan.createdBy);
             const titleName = outOfOfficeMember?.name || author?.name || 'Unknown';
             const today = new Date();
-            const isActive = isWithinInterval(today, { 
-              start: parseISO(plan.startDate), 
-              end: parseISO(plan.endDate) 
-            });
-            const isPast = new Date(plan.endDate) < today;
+            const start = parseISO(plan.startDate);
+            const end = parseISO(plan.endDate);
+            let isActive = false;
+            let isPast = false;
+            try {
+               isActive = isWithinInterval(today, { start, end });
+               isPast = end < today;
+            } catch (err) {}
             
             return (
               <motion.div 
@@ -215,10 +280,16 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                       <p className="text-xs text-slate-500">{format(parseISO(plan.startDate), 'MMM d, yyyy')} - {format(parseISO(plan.endDate), 'MMM d, yyyy')}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {isActive && <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400 rounded-full">Active</span>}
-                    <button onClick={() => handleDeletePlan(plan.id)} className="text-slate-400 hover:text-red-500 transition-colors p-1" title="Delete Plan">
-                      <Trash2 size={16} />
+                  <div className="flex items-center gap-1.5">
+                    {isActive && <span className="px-2 py-0.5 mr-2 text-[10px] font-bold uppercase tracking-wider bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400 rounded-full">Active</span>}
+                    <button onClick={() => handleReviewNotification(plan)} className="text-slate-400 hover:text-cyan-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Notify Team">
+                      <MessageSquare size={14} className="m-1" />
+                    </button>
+                    <button onClick={() => handleEditPlan(plan)} className="text-slate-400 hover:text-blue-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Edit Plan">
+                      <Edit size={14} className="m-1" />
+                    </button>
+                    <button onClick={() => handleDeletePlan(plan.id)} className="text-slate-400 hover:text-red-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Delete Plan">
+                      <Trash2 size={14} className="m-1" />
                     </button>
                   </div>
                 </div>
@@ -261,10 +332,10 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
             <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
               <h3 className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                 <ShieldAlert className="text-cyan-500" size={18}/>
-                Create Backup Plan
+                {editingPlanId ? 'Edit Backup Plan' : 'Create Backup Plan'}
               </h3>
               <button 
-                onClick={() => setShowNewPlanModal(false)}
+                onClick={closeModals}
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
               >
                 <Trash2 size={18} />
@@ -306,6 +377,9 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                   />
                 </div>
               </div>
+              {!isDatesValid && newPlanStartDate && newPlanEndDate && (
+                 <p className="text-xs text-red-500 font-bold">Start date must be before or equal to End date.</p>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">Projects to Cover</label>
@@ -388,20 +462,77 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
               </div>
             </div>
             
-            <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex justify-end gap-3">
+            <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex justify-end gap-3 flex-wrap">
               <button 
-                onClick={() => setShowNewPlanModal(false)}
+                onClick={closeModals}
                 className="px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700 rounded-lg"
               >
                 Cancel
               </button>
               <button 
-                onClick={handleCreatePlan}
-                disabled={!newPlanStartDate || !newPlanEndDate || newPlanCoverages.length === 0 || isSaving}
+                onClick={() => handleSavePlan(false)}
+                disabled={!isDatesValid || !newPlanStartDate || !newPlanEndDate || newPlanCoverages.length === 0 || isSaving}
+                className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                Save
+              </button>
+              <button 
+                onClick={() => handleSavePlan(true)}
+                disabled={!isDatesValid || !newPlanStartDate || !newPlanEndDate || newPlanCoverages.length === 0 || isSaving}
                 className="flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-6 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isSaving ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-                Create & Notify
+                {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                Save & Preview Notification
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+
+      {showNotificationModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+          <motion.div 
+            initial={{ scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+          >
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <MessageSquare className="text-cyan-500" size={18}/>
+                Review Chat Notification
+              </h3>
+              <button 
+                onClick={() => setShowNotificationModal(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+              >
+                <Trash2 size={18} />
+              </button>
+            </div>
+            
+            <div className="p-6">
+               <p className="text-xs text-slate-500 mb-2">Edit the message below before it's sent to the configured Google Chat / Slack workspace.</p>
+               <textarea
+                 value={notificationMessage}
+                 onChange={(e) => setNotificationMessage(e.target.value)}
+                 className="w-full h-64 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono text-slate-700 dark:text-slate-300 outline-none focus:border-cyan-500"
+               />
+            </div>
+            
+            <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex justify-end gap-3 flex-wrap">
+              <button 
+                onClick={() => setShowNotificationModal(false)}
+                className="px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700 rounded-lg"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={handleSendNotification}
+                disabled={isSendingNotification || notificationMessage.trim() === ''}
+                className="flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-6 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSendingNotification ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                Send Notification
               </button>
             </div>
           </motion.div>

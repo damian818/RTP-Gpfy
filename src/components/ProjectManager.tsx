@@ -1841,7 +1841,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
               return (
                 <React.Fragment key={p.id}>
                   <tr className={cn(
-                    "hover:bg-slate-50 dark:hover:bg-slate-800/40 bg-white dark:bg-slate-900/10 transition-colors",
+                    "hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors",
+                    activeBackup ? "bg-cyan-50/60 dark:bg-cyan-900/20" : "bg-white dark:bg-slate-900/10",
                     isDelayed && "bg-rose-50/50 dark:bg-rose-500/5 group",
                     (isStale && !isDelayed) && "bg-amber-50/30 dark:bg-amber-500/5"
                   )}>
@@ -1852,7 +1853,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                         </div>
                       )}
                       <div className="flex items-center gap-1.5">
-                        <button onClick={() => toggleExpand(p.id)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+                        <button onClick={() => toggleExpand(p.id)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 shrink-0">
                           {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                         </button>
                         <input 
@@ -1862,6 +1863,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                           disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
                           className="flex-1 min-w-0 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-medium text-[11px] shadow-sm disabled:cursor-not-allowed transition-colors" 
                         />
+                        {activeBackup && (
+                          <div className="text-cyan-500 shrink-0" title="Active backup coverage">
+                            <Umbrella size={14} />
+                          </div>
+                        )}
                         {p.jiraKey ? (
                           <div className="flex items-center gap-1 shrink-0">
                             <div 
