@@ -124,7 +124,10 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     if (!jiraKey || !jiraKey.trim()) return;
     setIsSyncingJira(projectId);
     try {
-      const res = await fetch(`/api/jira/issue/${encodeURIComponent(jiraKey.trim())}`);
+      const riskO = userSettings.jiraRiskFieldOverride ? encodeURIComponent(userSettings.jiraRiskFieldOverride) : '';
+      const sizeO = userSettings.jiraSizeFieldOverride ? encodeURIComponent(userSettings.jiraSizeFieldOverride) : '';
+      const query = `?riskO=${riskO}&sizeO=${sizeO}`;
+      const res = await fetch(`/api/jira/issue/${encodeURIComponent(jiraKey.trim())}${query}`);
       if (res.ok) {
         const syncDetails = await res.json();
         setLocalProjects(prev => prev.map(proj => {
@@ -150,6 +153,9 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const handlePushToJira = async (projectId: string, jiraKey: string, field: string, value: string) => {
     setIsSyncingJira(projectId);
     try {
+      const riskO = userSettings.jiraRiskFieldOverride ? encodeURIComponent(userSettings.jiraRiskFieldOverride) : '';
+      const sizeO = userSettings.jiraSizeFieldOverride ? encodeURIComponent(userSettings.jiraSizeFieldOverride) : '';
+      const query = `?riskO=${riskO}&sizeO=${sizeO}`;
       const res = await fetch(`/api/jira/issue/${encodeURIComponent(jiraKey.trim())}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -157,7 +163,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       });
       if (res.ok) {
         // Refresh Jira sync details after pushing
-        const getRes = await fetch(`/api/jira/issue/${encodeURIComponent(jiraKey.trim())}`);
+        const getRes = await fetch(`/api/jira/issue/${encodeURIComponent(jiraKey.trim())}${query}`);
         if (getRes.ok) {
           const syncDetails = await getRes.json();
           setLocalProjects(prev => prev.map(proj => {
@@ -183,9 +189,13 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     setIsBulkSyncing(true);
     let updatedProjects = [...localProjects];
     
+    const riskO = userSettings.jiraRiskFieldOverride ? encodeURIComponent(userSettings.jiraRiskFieldOverride) : '';
+    const sizeO = userSettings.jiraSizeFieldOverride ? encodeURIComponent(userSettings.jiraSizeFieldOverride) : '';
+    const query = `?riskO=${riskO}&sizeO=${sizeO}`;
+
     for (const p of projectsToSync) {
       try {
-        const res = await fetch(`/api/jira/issue/${encodeURIComponent(p.jiraKey!)}`);
+        const res = await fetch(`/api/jira/issue/${encodeURIComponent(p.jiraKey!)}${query}`);
         if (res.ok) {
           const syncDetails = await res.json();
           updatedProjects = updatedProjects.map(proj => {
@@ -342,6 +352,14 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     return list;
   }, [localProjects, teamMembers]);
   
+  const hasAutoSynced = React.useRef(false);
+  useEffect(() => {
+    if (userSettings.jiraAutoSyncOnLoad && !hasAutoSynced.current) {
+      hasAutoSynced.current = true;
+      handleBulkSyncAll();
+    }
+  }, [userSettings.jiraAutoSyncOnLoad]);
+
   // Sync with main state automatically (Debounced)
   useEffect(() => {
     const timer = setTimeout(() => {

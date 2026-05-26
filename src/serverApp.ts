@@ -127,10 +127,13 @@ app.get('/api/jira/issue/:key', async (req, res) => {
           const dueDate = data.fields?.duedate || null;
 
           // Resolve Custom Fields
+          const overrideRisk = req.query.riskO ? String(req.query.riskO).toLowerCase().trim() : '';
+          const overrideSize = req.query.sizeO ? String(req.query.sizeO).toLowerCase().trim() : '';
+
           let projectManagerFieldKey: string | null = null;
           let functionalAnalystFieldKey: string | null = null;
-          let riskFieldKey: string | null = null;
-          let marketSegmentFieldKey: string | null = null;
+          let riskFieldKey: string | null = req.query.riskO ? String(req.query.riskO) : null;
+          let marketSegmentFieldKey: string | null = req.query.sizeO ? String(req.query.sizeO) : null;
 
           if (data.names) {
             for (const [key, value] of Object.entries(data.names)) {
@@ -139,9 +142,13 @@ app.get('/api/jira/issue/:key', async (req, res) => {
                 projectManagerFieldKey = key;
               } else if (valStr === 'functional analyst') {
                 functionalAnalystFieldKey = key;
-              } else if (valStr === 'risk' || valStr === 'risk level' || valStr === 'risklevel') {
+              } else if (!overrideRisk && (valStr === 'risk' || valStr === 'risk level' || valStr === 'risklevel')) {
                 riskFieldKey = key;
-              } else if (valStr === 'market segment' || valStr === 'marketsegment' || valStr === 'segment') {
+              } else if (!overrideSize && (valStr === 'market segment' || valStr === 'marketsegment' || valStr === 'segment' || valStr === 'client size')) {
+                marketSegmentFieldKey = key;
+              } else if (overrideRisk && (key.toLowerCase() === overrideRisk || valStr === overrideRisk)) {
+                riskFieldKey = key;
+              } else if (overrideSize && (key.toLowerCase() === overrideSize || valStr === overrideSize)) {
                 marketSegmentFieldKey = key;
               }
             }
@@ -299,6 +306,9 @@ app.post('/api/jira/issue/:key', async (req, res) => {
         const domain = jiraUrl.replace(/^https?:\/\//i, '').split('/')[0];
         const authHeader = 'Basic ' + Buffer.from(`${jiraUser}:${jiraToken}`).toString('base64');
 
+        const overrideRisk = req.query.riskO ? String(req.query.riskO) : '';
+        const overrideSize = req.query.sizeO ? String(req.query.sizeO) : '';
+
         const putData: any = { fields: {} };
         // Map RTP fields to Jira fields or description logs
         if (field === 'status' || field === 'stage') {
@@ -307,10 +317,17 @@ app.post('/api/jira/issue/:key', async (req, res) => {
         } else if (field === 'projectManager') {
           putData.fields.assignee = { name: value };
         } else if (field === 'risk' || field === 'riskLevel') {
-          putData.fields.priority = { name: value };
+          if (overrideRisk && overrideRisk.startsWith('customfield_')) {
+            putData.fields[overrideRisk] = { value: value };
+          } else {
+            putData.fields.priority = { name: value };
+          }
         } else if (field === 'marketSegment' || field === 'clientSize') {
-          // Can append to description or update if customfield was found
-          putData.fields.description = `[RTP Align] Client Size/Segment aligned to: ${value}`;
+          if (overrideSize && overrideSize.startsWith('customfield_')) {
+            putData.fields[overrideSize] = { value: value };
+          } else {
+            putData.fields.description = `[RTP Align] Client Size/Segment aligned to: ${value}`;
+          }
         } else {
           putData.fields[field] = value;
         }

@@ -1166,6 +1166,60 @@ export default function App() {
                           </div>
                         </div>
                       </div>
+                      
+                      <div className="pt-6 mt-6 border-t border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center gap-2 mb-6">
+                          <Activity size={18} className="text-blue-500" />
+                          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 uppercase tracking-widest">Jira Integration</h3>
+                        </div>
+                        
+                        <div className="space-y-6">
+                          <div className="bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl p-4 space-y-4">
+                            <div className="flex items-center justify-between">
+                              <div>
+                                <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">Auto-Sync on Load</h4>
+                                <p className="text-[10px] text-slate-500">Automatically connect and pull updates from configured Jira issues when launching the app.</p>
+                              </div>
+                              <div className="relative inline-block w-8 h-4">
+                                <input type="checkbox" checked={userSettings.jiraAutoSyncOnLoad || false} onChange={e => {
+                                  setUserSettings({ ...userSettings, jiraAutoSyncOnLoad: e.target.checked });
+                                }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: userSettings.jiraAutoSyncOnLoad ? '0%' : '50%' }}/>
+                                <label className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer"></label>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl p-4 space-y-4">
+                            <div>
+                              <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">Field Mapping Overrides</h4>
+                              <p className="text-[10px] text-slate-500 mb-4">Define explicit Jira custom field names or IDs to resolve specific properties if auto-detection fails. Leave blank to rely on smart detection.</p>
+                              
+                              <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight mb-1">Risk Level Field</label>
+                                  <input 
+                                    type="text"
+                                    placeholder="e.g. customfield_10010 or Risk Level"
+                                    value={userSettings.jiraRiskFieldOverride || ''}
+                                    onChange={e => setUserSettings({ ...userSettings, jiraRiskFieldOverride: e.target.value })}
+                                    className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs outline-none focus:border-cyan-500 transition-colors"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-tight mb-1">Market Segment Field</label>
+                                  <input 
+                                    type="text"
+                                    placeholder="e.g. customfield_10015 or Segment"
+                                    value={userSettings.jiraSizeFieldOverride || ''}
+                                    onChange={e => setUserSettings({ ...userSettings, jiraSizeFieldOverride: e.target.value })}
+                                    className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs outline-none focus:border-cyan-500 transition-colors"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
                     </>
                   )}
                   

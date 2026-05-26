@@ -33,6 +33,9 @@ export interface UserSettings {
   massiveNudgeTemplate: string;
   victoryTemplate: string;
   churnTemplate: string;
+  jiraAutoSyncOnLoad?: boolean;
+  jiraRiskFieldOverride?: string;
+  jiraSizeFieldOverride?: string;
 }
 
 export interface AssignmentChange {
