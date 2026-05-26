@@ -400,7 +400,12 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                           return (
                             <div 
                               key={plan.id}
-                              onClick={() => handleReviewNotification(plan)}
+                              onClick={() => {
+                                setViewMode('list');
+                                setTimeout(() => {
+                                  document.getElementById(`plan-${plan.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                }, 100);
+                              }}
                               className={`absolute top-1 bottom-1 rounded cursor-pointer transition-transform hover:scale-[1.02] shadow-sm z-20 flex items-center justify-center overflow-hidden
                                 ${isActive ? 'bg-cyan-500 hover:bg-cyan-600 outline outline-2 outline-cyan-200 dark:outline-cyan-900 border border-cyan-400' : isPast ? 'bg-slate-300 dark:bg-slate-700' : 'bg-blue-400 dark:bg-blue-500 hover:bg-blue-500 dark:hover:bg-blue-400'}`}
                               style={{ left: `${leftPercent}%`, width: `${widthPercent}%` }}
@@ -422,9 +427,9 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
         </div>
       ) : (
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 gap-6">
         {plans.length === 0 ? (
-          <div className="col-span-1 lg:col-span-2 text-center p-12 border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+          <div className="col-span-1 text-center p-12 border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
             <p className="text-sm text-slate-500">No backup plans created yet.</p>
           </div>
         ) : (
@@ -444,6 +449,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
             
             return (
               <motion.div 
+                id={`plan-${plan.id}`}
                 key={plan.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -478,7 +484,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 2xl:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {plan.coverages.map(cov => {
                     const p = projects.find(x => x.id === cov.projectId);
                     const pm = teamMembers.find(x => x.id === cov.backupPmId);
@@ -630,7 +636,8 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                             <select 
                               value={cov.backupPmId || ''}
                               onChange={e => updateCoverage(cov.id, 'backupPmId', e.target.value)}
-                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded p-1.5 text-xs outline-none focus:border-cyan-500"
+                              disabled={p?.pmId !== outOfOfficeId}
+                              className={`w-full border rounded p-1.5 text-xs outline-none focus:border-cyan-500 ${p?.pmId !== outOfOfficeId ? 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 cursor-not-allowed' : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700'}`}
                             >
                               <option value="">None</option>
                               {teamMembers.filter(t => t.roles.includes('PM')).map(t => (
@@ -643,7 +650,8 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                             <select 
                               value={cov.backupFaId || ''}
                               onChange={e => updateCoverage(cov.id, 'backupFaId', e.target.value)}
-                              className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded p-1.5 text-xs outline-none focus:border-cyan-500"
+                              disabled={p?.faId !== outOfOfficeId}
+                              className={`w-full border rounded p-1.5 text-xs outline-none focus:border-cyan-500 ${p?.faId !== outOfOfficeId ? 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 cursor-not-allowed' : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700'}`}
                             >
                               <option value="">None</option>
                               {teamMembers.filter(t => t.roles.includes('FA')).map(t => (

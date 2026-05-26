@@ -12,7 +12,7 @@ import { BackupPlansManager } from './components/BackupPlansManager';
 import { Chatbot } from './components/Chatbot';
 import { differenceInWeeks, isValid, parseISO } from 'date-fns';
 import { Reports } from './components/Reports';
-import { ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut, User, Activity, Umbrella } from 'lucide-react';
+import { ChartGantt, ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut, User, Activity, Umbrella } from 'lucide-react';
 import { Project, TeamMember, StageStandard, AssignmentChange, ProjectForecast, UserSettings, BackupPlan } from './types';
 import { api } from './services/api';
 import { motion, AnimatePresence } from 'motion/react';
@@ -26,9 +26,7 @@ const REQUIRED_DOMAIN = 'gappify.com';
 
 const Logo = ({ size = 20, className = "" }: { size?: number, className?: string }) => (
   <div className={`relative flex items-center justify-center ${className}`} style={{ width: size * 1.5, height: size * 1.5 }}>
-    <ClipboardList size={size} className="text-white absolute translate-y-[-10%]" />
-    <TrendingUp size={size * 0.5} className="text-white/60 absolute translate-y-[10%]" />
-    <Timer size={size * 0.7} className="text-white absolute bottom-[-10%] right-[-10%] bg-blue-600 rounded-full ring-2 ring-blue-700 p-0.5" />
+    <ChartGantt size={size * 1.2} className="text-white" />
   </div>
 );
 

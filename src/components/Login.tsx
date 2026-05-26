@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { LogIn, ShieldCheck, Mail } from 'lucide-react';
+import { LogIn, ShieldCheck, Mail, ChartGantt } from 'lucide-react';
 import { motion } from 'motion/react';
 
 export function Login() {
@@ -42,7 +42,7 @@ export function Login() {
       >
         <div className="flex flex-col items-center text-center mb-10">
           <div className="w-16 h-16 bg-gradient-to-br from-cyan-500 to-blue-600 rounded-2xl flex items-center justify-center shadow-xl shadow-cyan-500/20 mb-6 ring-1 ring-white/20">
-            <LogIn className="text-white" size={32} />
+            <ChartGantt className="text-white" size={36} />
           </div>
           <h1 className="text-2xl font-black text-white tracking-tight mb-2 uppercase">Resource Tracker</h1>
           <p className="text-slate-400 text-sm">Sign in to access your organization's capacity management console.</p>
