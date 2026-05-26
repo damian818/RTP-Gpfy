@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import https from 'https';
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
 
@@ -75,26 +76,50 @@ app.get('/api/jira/issue/:key', async (req, res) => {
       try {
         console.log(`Jira credentials found. Fetching issue ${cleanKey} from ${jiraUrl}...`);
         const domain = jiraUrl.replace(/^https?:\/\//i, '').split('/')[0];
-        const apiUrl = `https://${domain}/rest/api/3/issue/${cleanKey}`;
-        
         const authHeader = 'Basic ' + Buffer.from(`${jiraUser}:${jiraToken}`).toString('base64');
 
-        // Safe check for modern AbortSignal.timeout (Node 18+) to avoid hangs
-        const signal = (typeof AbortSignal !== 'undefined' && typeof (AbortSignal as any).timeout === 'function')
-          ? (AbortSignal as any).timeout(5000)
-          : undefined;
+        interface HttpsResult {
+          statusCode: number;
+          body: string;
+        }
 
-        const response = await fetch(apiUrl, {
-          method: 'GET',
-          headers: {
-            'Authorization': authHeader,
-            'Accept': 'application/json'
-          },
-          signal
+        const responseData = await new Promise<HttpsResult>((resolve, reject) => {
+          const options = {
+            hostname: domain,
+            path: `/rest/api/3/issue/${cleanKey}`,
+            method: 'GET',
+            headers: {
+              'Authorization': authHeader,
+              'Accept': 'application/json',
+              'User-Agent': 'node.js/resource-tracker-program'
+            }
+          };
+
+          const req = https.request(options, (res) => {
+            let body = '';
+            res.on('data', (chunk) => { body += chunk; });
+            res.on('end', () => {
+              resolve({
+                statusCode: res.statusCode || 200,
+                body
+              });
+            });
+          });
+
+          req.on('error', (err) => {
+            reject(err);
+          });
+
+          req.setTimeout(5000, () => {
+            req.destroy();
+            reject(new Error('Jira API request timeout after 5000ms'));
+          });
+
+          req.end();
         });
 
-        if (response.ok) {
-          const data: any = await response.json();
+        if (responseData.statusCode >= 200 && responseData.statusCode < 300) {
+          const data = JSON.parse(responseData.body);
           const summary = data.fields?.summary || '';
           const status = data.fields?.status?.name || 'In Progress';
           const assigneeName = data.fields?.assignee?.displayName || 'Unassigned';
@@ -112,7 +137,7 @@ app.get('/api/jira/issue/:key', async (req, res) => {
             isMocked: false
           });
         } else {
-          console.warn(`Jira API returned status ${response.status} for ${cleanKey}. Falling back to simulation mode.`);
+          console.warn(`Jira API returned status ${responseData.statusCode} for ${cleanKey}. Falling back to simulation mode.`);
         }
       } catch (err: any) {
         const errMsg = err && typeof err === 'object' ? (err.message || String(err)) : String(err);
