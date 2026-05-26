@@ -18,7 +18,7 @@ interface BackupPlansManagerProps {
 
 export function BackupPlansManager({ projects, teamMembers, currentUserEmail, userSettings, backupPlans, onUpdatePlans }: BackupPlansManagerProps) {
   const [plans, setPlans] = useState<BackupPlan[]>(backupPlans);
-  const [viewMode, setViewMode] = useState<'list' | 'timeline'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'timeline'>('timeline');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showNewPlanModal, setShowNewPlanModal] = useState(false);
@@ -478,7 +478,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                   </div>
                 </div>
 
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 2xl:grid-cols-2 gap-3">
                   {plan.coverages.map(cov => {
                     const p = projects.find(x => x.id === cov.projectId);
                     const pm = teamMembers.find(x => x.id === cov.backupPmId);
