@@ -170,6 +170,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
       if (pmTag) messageLines += `   - *PM:* ${pmTag}\n`;
       if (faTag) messageLines += `   - *FA:* ${faTag}\n`;
       if (cov.actionRequired) messageLines += `   - *Notes:* ${cov.actionRequired}\n`;
+      if (cov.returnComments) messageLines += `   - *Updates:* ${cov.returnComments}\n`;
     }
     
     // Add link to app
@@ -252,6 +253,14 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
   const handleDeletePlan = async (id: string) => {
     if (!confirm('Delete this backup plan?')) return;
     const updated = plans.filter(p => p.id !== id);
+    await savePlans(updated);
+  };
+
+  const handleUpdateComments = async (planId: string, covId: string, comments: string) => {
+    const updated = plans.map(p => p.id === planId ? {
+      ...p,
+      coverages: p.coverages.map(c => c.id === covId ? { ...c, returnComments: comments } : c)
+    } : p);
     await savePlans(updated);
   };
 
@@ -476,17 +485,30 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                     const fa = teamMembers.find(x => x.id === cov.backupFaId);
                     
                     return (
-                      <div key={cov.id} className="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-lg p-3 text-sm">
-                        <div className="font-semibold text-slate-700 dark:text-slate-200 mb-1">{p?.name || 'Unknown Project'}</div>
-                        <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-400 mb-2">
-                          <div><span className="font-semibold">PM Backup:</span> {pm?.name || '-'}</div>
-                          <div><span className="font-semibold">FA Backup:</span> {fa?.name || '-'}</div>
+                      <div key={cov.id} className="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-lg py-2 px-3 text-sm">
+                        <div className="flex justify-between items-start sm:items-center flex-col sm:flex-row gap-2 mb-1.5">
+                          <div className="font-semibold text-slate-700 dark:text-slate-200">{p?.name || 'Unknown Project'}</div>
+                          <div className="flex gap-4 text-xs text-slate-600 dark:text-slate-400">
+                             <div><span className="font-semibold">PM:</span> {pm?.name || '-'}</div>
+                             <div><span className="font-semibold">FA:</span> {fa?.name || '-'}</div>
+                          </div>
                         </div>
                         {cov.actionRequired && (
-                          <div className="text-[11px] text-slate-500 bg-white dark:bg-slate-900 p-2 border border-slate-100 dark:border-slate-800 rounded">
+                          <div className="text-[11px] text-slate-500 bg-white dark:bg-slate-900 p-1.5 px-2 border border-slate-100 dark:border-slate-800 rounded mb-2">
                             <span className="font-bold uppercase">Action:</span> {cov.actionRequired}
                           </div>
                         )}
+                        <input
+                           type="text"
+                           placeholder="Additional comments or updates..."
+                           defaultValue={cov.returnComments || ''}
+                           onBlur={(e) => {
+                             if (e.target.value !== cov.returnComments) {
+                               handleUpdateComments(plan.id, cov.id, e.target.value);
+                             }
+                           }}
+                           className="w-full text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md px-2 py-1.5 outline-none focus:border-cyan-500 transition-colors placeholder:font-normal placeholder:italic placeholder:text-slate-400/70"
+                        />
                       </div>
                     );
                   })}

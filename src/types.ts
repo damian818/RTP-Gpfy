@@ -136,6 +136,7 @@ export interface BackupCoverage {
   backupPmId?: string;
   backupFaId?: string;
   actionRequired: string;
+  returnComments?: string;
 }
 
 export interface BackupPlan {
