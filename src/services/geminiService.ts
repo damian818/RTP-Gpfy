@@ -56,3 +56,78 @@ export async function generateProjectSummary(projectName: string, status: 'Victo
     return status === 'Victory' ? "Congratulations to the team on a successful project!" : "The project has concluded. Hard work was recognized.";
   }
 }
+
+export async function suggestBackupAssignees(
+  projectsToCover: any[],
+  allProjects: any[],
+  teamMembers: any[],
+  outOfOfficeId: string
+) {
+  const ai = getAI();
+  
+  // Calculate current loads for all team members (excluding the OOO member and inactive ones)
+  const availableMembers = teamMembers.filter(t => t.id !== outOfOfficeId && t.isActive !== false);
+  const pmLoads = availableMembers.filter(t => t.roles.includes('PM')).map(m => {
+    const activeCount = allProjects.filter(p => p.pmId === m.id && p.stage !== 'Done' && p.stage !== 'Churned' && p.stage !== 'On Hold').length;
+    return { id: m.id, name: m.name, role: 'PM', activeProjects: activeCount };
+  });
+  
+  const faLoads = availableMembers.filter(t => t.roles.includes('FA')).map(m => {
+    const activeCount = allProjects.filter(p => p.faId === m.id && p.stage !== 'Done' && p.stage !== 'Churned' && p.stage !== 'On Hold').length;
+    return { id: m.id, name: m.name, role: 'FA', activeProjects: activeCount };
+  });
+
+  const projectsContext = projectsToCover.map(p => ({
+    id: p.id,
+    name: p.name,
+    clientSize: p.clientSize || 'Unknown',
+    needsPm: p.pmId === outOfOfficeId || !p.pmId,
+    needsFa: p.faId === outOfOfficeId || !p.faId
+  }));
+
+  const systemInstruction = `You are an AI assistant for a project resource tracker.
+  Your goal is to suggest backup assignees for projects being covered because a team member is out of office.
+  Consider project size and current team member load (distribute fairly among team members with fewer active projects).
+  Return a valid JSON array of objects with exactly this signature:
+  [
+    {
+      "projectId": "string",
+      "suggestedPmId": "string" (or null if not needed/no fit),
+      "suggestedFaId": "string" (or null if not needed),
+      "reason": "string" (brief explanation for the choice)
+    }
+  ]
+  Output ONLY raw JSON with no markdown formatting or \`\`\`json blocks. Return an empty array if no suggestions can be made.`;
+
+  const prompt = `
+  Projects needing coverage:
+  ${JSON.stringify(projectsContext, null, 2)}
+  
+  Available PMs and their current project load:
+  ${JSON.stringify(pmLoads, null, 2)}
+  
+  Available FAs and their current project load:
+  ${JSON.stringify(faLoads, null, 2)}
+  
+  Provide the suggested backups for each project prioritizing those with the least load.
+  `;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: prompt,
+      config: {
+        systemInstruction,
+        responseMimeType: "application/json"
+      }
+    });
+
+    const text = response.text || "[]";
+    const parsed = JSON.parse(text);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    console.error("Gemini Suggestion Error:", error);
+    return [];
+  }
+}
+

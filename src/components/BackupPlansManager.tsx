@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Project, TeamMember, BackupPlan, BackupCoverage, UserSettings } from '../types';
-import { Plus, Trash2, Calendar, ShieldAlert, CheckCircle2, Loader2, Send, Edit, MessageSquare, Save } from 'lucide-react';
-import { differenceInDays, format, isWithinInterval, parseISO } from 'date-fns';
+import { Plus, Trash2, Calendar, ShieldAlert, CheckCircle2, Loader2, Send, Edit, MessageSquare, Save, Sparkles, List, Layout } from 'lucide-react';
+import { differenceInDays, format, isWithinInterval, parseISO, eachDayOfInterval, addMonths, subMonths, startOfMonth, endOfMonth, isSameMonth } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
 import { motion } from 'motion/react';
 import { api } from '../services/api';
+import { suggestBackupAssignees } from '../services/geminiService';
 
 interface BackupPlansManagerProps {
   projects: Project[];
@@ -17,6 +18,7 @@ interface BackupPlansManagerProps {
 
 export function BackupPlansManager({ projects, teamMembers, currentUserEmail, userSettings, backupPlans, onUpdatePlans }: BackupPlansManagerProps) {
   const [plans, setPlans] = useState<BackupPlan[]>(backupPlans);
+  const [viewMode, setViewMode] = useState<'list' | 'timeline'>('list');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showNewPlanModal, setShowNewPlanModal] = useState(false);
@@ -33,12 +35,42 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
   const [showNotificationModal, setShowNotificationModal] = useState(false);
   const [notificationMessage, setNotificationMessage] = useState('');
   const [isSendingNotification, setIsSendingNotification] = useState(false);
+  const [isSuggesting, setIsSuggesting] = useState(false);
 
   const currentUser = teamMembers.find(t => t.email === currentUserEmail) || teamMembers[0];
 
   useEffect(() => {
     setPlans(backupPlans);
   }, [backupPlans]);
+
+  const handleSuggestBackups = async () => {
+    if (newPlanCoverages.length === 0) return;
+    setIsSuggesting(true);
+    
+    try {
+      const projectsToCover = projects.filter(p => newPlanCoverages.find(c => c.projectId === p.id));
+      const suggestions = await suggestBackupAssignees(projectsToCover, projects, teamMembers, outOfOfficeId);
+      
+      if (suggestions && suggestions.length > 0) {
+        setNewPlanCoverages(prev => prev.map(cov => {
+          const suggestion = suggestions.find(s => s.projectId === cov.projectId);
+          if (suggestion) {
+            return {
+              ...cov,
+              backupPmId: suggestion.suggestedPmId || cov.backupPmId,
+              backupFaId: suggestion.suggestedFaId || cov.backupFaId,
+              actionRequired: suggestion.reason ? `[AI Idea] ${suggestion.reason}` : cov.actionRequired
+            };
+          }
+          return cov;
+        }));
+      }
+    } catch (err) {
+      console.error("Failed to suggest backups:", err);
+    } finally {
+      setIsSuggesting(false);
+    }
+  };
 
   const savePlans = async (newPlans: BackupPlan[]) => {
     setIsSaving(true);
@@ -215,31 +247,152 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
 
   const isDatesValid = newPlanStartDate && newPlanEndDate && new Date(newPlanStartDate) <= new Date(newPlanEndDate);
 
+  const timelineData = useMemo(() => {
+    if (plans.length === 0) return null;
+    
+    // Find min and max dates
+    let minDate = parseISO(plans[0].startDate);
+    let maxDate = parseISO(plans[0].endDate);
+    
+    plans.forEach(p => {
+      const start = parseISO(p.startDate);
+      const end = parseISO(p.endDate);
+      if (start < minDate) minDate = start;
+      if (end > maxDate) maxDate = end;
+    });
+
+    // Expand to full months
+    minDate = startOfMonth(subMonths(minDate, 1));
+    maxDate = endOfMonth(addMonths(maxDate, 1));
+
+    const months = eachDayOfInterval({ start: minDate, end: maxDate }).reduce((acc, date) => {
+      const monthKey = format(date, 'yyyy-MM');
+      if (!acc.includes(monthKey)) acc.push(monthKey);
+      return acc;
+    }, [] as string[]);
+
+    return { minDate, maxDate, months };
+  }, [plans]);
+
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
+      <div className="flex justify-between items-center sm:flex-row flex-col gap-4 sm:gap-0">
+        <div className="w-full sm:w-auto">
           <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
             <ShieldAlert className="text-cyan-500" size={24} />
             Backup Plans
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Manage project coverage for planned time off.</p>
         </div>
-        <button
-          onClick={() => {
-            setEditingPlanId(null);
-            setNewPlanStartDate('');
-            setNewPlanEndDate('');
-            setNewPlanCoverages([]);
-            setOutOfOfficeId('');
-            setShowNewPlanModal(true);
-          }}
-          className="flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95"
-        >
-          <Plus size={16} />
-          New Backup Plan
-        </button>
+        <div className="flex items-center gap-3 w-full sm:w-auto">
+          <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+            <button
+              onClick={() => setViewMode('list')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all ${viewMode === 'list' ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+            >
+              <List size={14} />
+              List
+            </button>
+            <button
+              onClick={() => setViewMode('timeline')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all ${viewMode === 'timeline' ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-100 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+            >
+              <Layout size={14} />
+              Timeline
+            </button>
+          </div>
+          <button
+            onClick={() => {
+              setEditingPlanId(null);
+              setNewPlanStartDate('');
+              setNewPlanEndDate('');
+              setNewPlanCoverages([]);
+              setOutOfOfficeId('');
+              setShowNewPlanModal(true);
+            }}
+            className="flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95 whitespace-nowrap"
+          >
+            <Plus size={16} />
+            New
+          </button>
+        </div>
       </div>
+
+      {viewMode === 'timeline' && timelineData && plans.length > 0 ? (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden p-4">
+          <div className="overflow-x-auto pb-4">
+            <div className="min-w-[800px] relative">
+              {/* Timeline Header */}
+              <div className="flex border-b border-slate-100 dark:border-slate-800 mb-4 pb-2">
+                <div className="w-48 shrink-0 font-bold text-xs text-slate-500 uppercase tracking-wide">Team Member</div>
+                <div className="flex-1 flex pointer-events-none">
+                  {timelineData.months.map(month => (
+                    <div key={month} className="flex-1 text-xs font-bold text-slate-400 text-center border-l border-slate-100 dark:border-slate-800/50 first:border-l-0">
+                      {format(parseISO(`${month}-01`), 'MMM yyyy')}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              
+              {/* Timeline Rows */}
+              <div className="space-y-4">
+                {teamMembers.filter(member => plans.some(p => p.outOfOfficeMemberId === member.id || (!p.outOfOfficeMemberId && p.createdBy === member.id))).map(member => {
+                  const memberPlans = plans.filter(p => p.outOfOfficeMemberId === member.id || (!p.outOfOfficeMemberId && p.createdBy === member.id));
+                  if (memberPlans.length === 0) return null;
+
+                  return (
+                    <div key={member.id} className="flex items-center relative h-10 group">
+                      <div className="w-48 shrink-0 font-medium text-sm text-slate-800 dark:text-slate-200 truncate pr-4">
+                        {member.name}
+                      </div>
+                      <div className="flex-1 flex relative h-full bg-slate-50 dark:bg-slate-800/20 rounded-md overflow-hidden">
+                        {/* Month dividers */}
+                        {timelineData.months.map((month, i) => (
+                          <div key={month} className="block absolute top-0 bottom-0 border-l border-slate-100 dark:border-slate-800/50" style={{ left: `${(i / timelineData.months.length) * 100}%` }} />
+                        ))}
+                        
+                        {/* Current Date indicator */}
+                        <div 
+                          className="absolute top-0 bottom-0 w-0.5 bg-red-400/50 z-10" 
+                          style={{ left: `${(differenceInDays(new Date(), timelineData.minDate) / differenceInDays(timelineData.maxDate, timelineData.minDate)) * 100}%` }}
+                        />
+
+                        {/* Plan bars */}
+                        {memberPlans.map(plan => {
+                          const start = parseISO(plan.startDate);
+                          const end = parseISO(plan.endDate);
+                          const totalDays = differenceInDays(timelineData.maxDate, timelineData.minDate);
+                          
+                          const leftPercent = Math.max(0, (differenceInDays(start, timelineData.minDate) / totalDays) * 100);
+                          const widthPercent = Math.min(100 - leftPercent, (differenceInDays(end, start) / totalDays) * 100) || 2;
+                          
+                          const isActive = isWithinInterval(new Date(), { start, end });
+                          const isPast = end < new Date();
+
+                          return (
+                            <div 
+                              key={plan.id}
+                              onClick={() => handleReviewNotification(plan)}
+                              className={`absolute top-1 bottom-1 rounded cursor-pointer transition-transform hover:scale-[1.02] shadow-sm z-20 flex items-center justify-center overflow-hidden
+                                ${isActive ? 'bg-cyan-500 hover:bg-cyan-600 outline outline-2 outline-cyan-200 dark:outline-cyan-900 border border-cyan-400' : isPast ? 'bg-slate-300 dark:bg-slate-700' : 'bg-blue-400 dark:bg-blue-500 hover:bg-blue-500 dark:hover:bg-blue-400'}`}
+                              style={{ left: `${leftPercent}%`, width: `${widthPercent}%` }}
+                              title={`${format(start, 'MMM d')} - ${format(end, 'MMM d')}`}
+                            >
+                              <div className="text-[10px] text-white font-bold px-1 truncate mix-blend-overlay">
+                                {plan.coverages.length} projects
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {plans.length === 0 ? (
@@ -321,6 +474,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
           })
         )}
       </div>
+      )}
 
       {showNewPlanModal && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -397,10 +551,20 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                   <button 
                     onClick={handleAddCoverage}
                     disabled={!selectedProjectId}
-                    className="bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-4 py-2 rounded-lg font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-4 py-2 rounded-lg font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
                   >
                     Add
                   </button>
+                  {newPlanCoverages.length > 0 && (
+                    <button
+                      onClick={handleSuggestBackups}
+                      disabled={isSuggesting}
+                      className="bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400 hover:bg-purple-200 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 px-4 py-2 rounded-lg font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0 flex items-center gap-1.5"
+                    >
+                      {isSuggesting ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                      Suggest
+                    </button>
+                  )}
                 </div>
 
                 <div className="space-y-4">
