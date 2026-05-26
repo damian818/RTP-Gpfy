@@ -61,6 +61,92 @@ async function startServer() {
     }
   });
 
+  // Jira API Proxy / Sandbox Simulator Route
+  app.get('/api/jira/issue/:key', async (req, res) => {
+    try {
+      const { key } = req.params;
+      const cleanKey = key.toUpperCase().trim();
+      console.log(`GET /api/jira/issue/${cleanKey} - Request received`);
+
+      const jiraUrl = process.env.JIRA_INSTANCE_URL;
+      const jiraUser = process.env.JIRA_USER_EMAIL;
+      const jiraToken = process.env.JIRA_API_TOKEN;
+
+      // Try actual external request if configured properly
+      if (jiraUrl && jiraUser && jiraToken) {
+        try {
+          console.log(`Jira credentials found. Fetching issue ${cleanKey} from ${jiraUrl}...`);
+          const domain = jiraUrl.replace(/^https?:\/\//, '').split('/')[0];
+          const apiUrl = `https://${domain}/rest/api/3/issue/${cleanKey}`;
+          
+          const authHeader = 'Basic ' + Buffer.from(`${jiraUser}:${jiraToken}`).toString('base64');
+          const response = await fetch(apiUrl, {
+            method: 'GET',
+            headers: {
+              'Authorization': authHeader,
+              'Accept': 'application/json'
+            }
+          });
+
+          if (response.ok) {
+            const data: any = await response.json();
+            const summary = data.fields?.summary || '';
+            const status = data.fields?.status?.name || 'In Progress';
+            const assigneeName = data.fields?.assignee?.displayName || 'Unassigned';
+            const priority = data.fields?.priority?.name || 'Medium';
+            const dueDate = data.fields?.duedate || null;
+
+            return res.json({
+              key: cleanKey,
+              summary,
+              status,
+              assigneeName,
+              priority,
+              dueDate,
+              lastSyncedAt: new Date().toISOString(),
+              isMocked: false
+            });
+          } else {
+            console.warn(`Jira API returned status ${response.status}. Falling back to simulation mode.`);
+          }
+        } catch (err: any) {
+          console.error(`Failed to fetch from real Jira: ${err.message}. Falling back to simulation.`);
+        }
+      }
+
+      // Default high-fidelity sandbox fallback
+      const mockDb: Record<string, { summary: string; status: string; assigneeName: string; priority: string; dueDate?: string }> = {
+        'PROJ-101': { summary: 'Initial workspace preparation and DB handshake', status: 'In Progress', assigneeName: 'Damian PM', priority: 'High', dueDate: '2026-06-15' },
+        'PROJ-102': { summary: 'Customer API design and onboarding parameters', status: 'Code Review', assigneeName: 'Jane Smith', priority: 'Medium', dueDate: '2026-06-30' },
+        'PROJ-103': { summary: 'Security review & compliance audit checklist', status: 'Blocked', assigneeName: 'Bob Johnson', priority: 'Critical', dueDate: '2026-05-28' },
+        'PROJ-104': { summary: 'Production load testing and telemetry integration', status: 'To Do', assigneeName: 'Alice Williams', priority: 'Low', dueDate: '2026-07-10' },
+        'PROJ-105': { summary: 'Enterprise single-sign-on setup and SAML assertion', status: 'Done', assigneeName: 'David Miller', priority: 'High', dueDate: '2026-05-20' },
+      };
+
+      const mockTicket = mockDb[cleanKey] || {
+        summary: `Automated Ticket sync for ${cleanKey}`,
+        status: 'In Progress',
+        assigneeName: 'Damian PM',
+        priority: 'Medium',
+        dueDate: new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString().split('T')[0]
+      };
+
+      res.json({
+        key: cleanKey,
+        summary: mockTicket.summary,
+        status: mockTicket.status,
+        assigneeName: mockTicket.assigneeName,
+        priority: mockTicket.priority,
+        dueDate: mockTicket.dueDate,
+        lastSyncedAt: new Date().toISOString(),
+        isMocked: true
+      });
+    } catch (error: any) {
+      console.error('Server Jira fetch Exception:', error);
+      res.status(500).json({ error: 'Internal Server Error', message: error.message });
+    }
+  });
+
   app.post('/api/save', async (req, res) => {
     try {
       if (!supabaseUrl || !supabaseKey) {

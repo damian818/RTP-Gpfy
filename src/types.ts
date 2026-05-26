@@ -68,6 +68,8 @@ export interface Project {
   integrationType: IntegrationType;
   riskLevel?: RiskLevel;
   currentSituation?: string;
+  jiraKey?: string; // e.g. PROJ-101
+  jiraSyncDetails?: JiraSyncDetails;
   logs?: ProjectLogEntry[];
   isChurned?: boolean;
   isCompleted?: boolean;
@@ -81,6 +83,17 @@ export interface Project {
     completedAt?: string;
     updatedBy?: string;
   }[];
+}
+
+export interface JiraSyncDetails {
+  key: string;
+  status: string;         // e.g. "To Do", "In Progress", "Blocked", "Done", "On Hold"
+  assigneeName?: string;  // e.g. "John Doe"
+  summary?: string;       // Jira ticket title
+  priority?: string;      // e.g. "High", "Medium", "Low", "N/A"
+  dueDate?: string;       // ISO String / string
+  lastSyncedAt: string;   // ISO String
+  isMocked?: boolean;
 }
 
 export interface StageStandard {

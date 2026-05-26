@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard, AssignmentChange, UserSettings } from '../types';
 import { format, parseISO, isValid, addWeeks, differenceInWeeks, differenceInDays } from 'date-fns';
-import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing, MessageSquare, Sparkles, Award, AlertTriangle, X, Send } from 'lucide-react';
+import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing, MessageSquare, Sparkles, Award, AlertTriangle, X, Send, RefreshCw, ArrowRight, Link2 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { generateProjectSummary } from '../services/geminiService';
@@ -18,6 +18,187 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   }, [projects]);
   const [error, setError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+
+  // Jira Integration States
+  const [isSyncingJira, setIsSyncingJira] = useState<string | null>(null);
+  const [showJiraHub, setShowJiraHub] = useState(false);
+  const [isBulkSyncing, setIsBulkSyncing] = useState(false);
+
+  // Jira Alignment & Mapping Utilities
+  const compareStage = (localStage: string, jiraStatus: string): boolean => {
+    const lLower = (localStage || '').toLowerCase().trim();
+    const jLower = (jiraStatus || '').toLowerCase().trim();
+    
+    if (lLower === jLower) return true;
+    
+    // Initial/Kick-off mapping
+    if ((lLower === 'initial' || lLower === 'kick-off' || lLower === 'requirements') && 
+        (jLower === 'to do' || jLower === 'backlog' || jLower === 'open' || jLower === 'new')) {
+      return true;
+    }
+    
+    // In Progress mapping
+    if ((lLower.includes('integration') || lLower === 'design') && 
+        (jLower === 'in progress' || jLower === 'in development' || jLower === 'coding' || jLower === 'implementation')) {
+      return true;
+    }
+    
+    // Testing / Hypercare mapping
+    if ((lLower === 'hypercare' || lLower === 'gpfy uat' || lLower === 'client uat') && 
+        (jLower === 'review' || jLower === 'qa' || jLower === 'testing' || jLower === 'uat' || jLower === 'under review')) {
+      return true;
+    }
+    
+    // Hold mapping
+    if (lLower === 'on hold' && (jLower === 'on hold' || jLower === 'paused' || jLower === 'deferred' || jLower === 'blocked')) {
+      return true;
+    }
+    
+    // Done mapping
+    if (lLower === 'done' && (jLower === 'done' || jLower === 'completed' || jLower === 'resolved' || jLower === 'closed')) {
+      return true;
+    }
+    
+    return false;
+  };
+
+  const resolveStage = (jiraStatus: string, currentStage: string): string => {
+    const jLower = (jiraStatus || '').toLowerCase().trim();
+    if (jLower === 'to do' || jLower === 'backlog' || jLower === 'open' || jLower === 'new') return 'Initial';
+    if (jLower === 'done' || jLower === 'completed' || jLower === 'resolved' || jLower === 'closed') return 'Done';
+    if (jLower === 'on hold' || jLower === 'paused' || jLower === 'deferred') return 'On Hold';
+    return currentStage;
+  };
+
+  const formatDistanceToNowCustom = (dateStr: string) => {
+    try {
+      const diffMs = Date.now() - new Date(dateStr).getTime();
+      const diffSecs = Math.floor(diffMs / 1000);
+      if (diffSecs < 60) return 'secs';
+      const diffMins = Math.floor(diffSecs / 60);
+      if (diffMins < 60) return `${diffMins}m`;
+      const diffHours = Math.floor(diffMins / 60);
+      if (diffHours < 24) return `${diffHours}h`;
+      const diffDays = Math.floor(diffHours / 24);
+      return `${diffDays}d`;
+    } catch (e) {
+      return 'now';
+    }
+  };
+
+  const handleSyncJiraTicket = async (projectId: string, jiraKey: string) => {
+    if (!jiraKey || !jiraKey.trim()) return;
+    setIsSyncingJira(projectId);
+    try {
+      const res = await fetch(`/api/jira/issue/${encodeURIComponent(jiraKey.trim())}`);
+      if (res.ok) {
+        const syncDetails = await res.json();
+        setLocalProjects(prev => prev.map(proj => {
+          if (proj.id === projectId) {
+            return {
+              ...proj,
+              jiraKey: jiraKey.toUpperCase().trim(),
+              jiraSyncDetails: syncDetails
+            };
+          }
+          return proj;
+        }));
+      } else {
+        setError(`Failed to sync with Jira Issue "${jiraKey}": Server returned ${res.status}`);
+      }
+    } catch (err: any) {
+      setError(`Failed to connect to Jira network: ${err.message}`);
+    } finally {
+      setIsSyncingJira(null);
+    }
+  };
+
+  const handleBulkSyncAll = async () => {
+    const projectsToSync = localProjects.filter(p => !!p.jiraKey);
+    if (projectsToSync.length === 0) return;
+    setIsBulkSyncing(true);
+    let updatedProjects = [...localProjects];
+    
+    for (const p of projectsToSync) {
+      try {
+        const res = await fetch(`/api/jira/issue/${encodeURIComponent(p.jiraKey!)}`);
+        if (res.ok) {
+          const syncDetails = await res.json();
+          updatedProjects = updatedProjects.map(proj => {
+            if (proj.id === p.id) {
+              return {
+                ...proj,
+                jiraSyncDetails: syncDetails
+              };
+            }
+            return proj;
+          });
+        }
+      } catch (err) {
+        console.error(`Bulk sync failed for project ${p.name}:`, err);
+      }
+    }
+    
+    setLocalProjects(updatedProjects);
+    setIsBulkSyncing(false);
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 2000);
+  };
+
+  const discrepancies = useMemo(() => {
+    const list: { id: string; project: Project; field: string; local: string; jira: string; action: () => void }[] = [];
+    localProjects.forEach(p => {
+      if (p.jiraKey && p.jiraSyncDetails) {
+        // Stage mismatch
+        const isStageAligned = compareStage(p.stage, p.jiraSyncDetails.status);
+        if (!isStageAligned) {
+          list.push({
+            id: `${p.id}-stage`,
+            project: p,
+            field: 'Project Stage',
+            local: p.stage,
+            jira: p.jiraSyncDetails.status,
+            action: () => handleUpdate(p.id, 'stage', resolveStage(p.jiraSyncDetails!.status, p.stage) as any)
+          });
+        }
+        // PM Assignee mismatch
+        const pmName = teamMembers.find(t => t.id === p.pmId)?.name || 'None';
+        const isAssigneeAligned = p.jiraSyncDetails.assigneeName ? pmName.toLowerCase().trim() === p.jiraSyncDetails.assigneeName.toLowerCase().trim() : false;
+        if (!isAssigneeAligned && p.jiraSyncDetails.assigneeName) {
+          const matchedMember = teamMembers.find(t => t.name.toLowerCase().trim() === p.jiraSyncDetails!.assigneeName!.toLowerCase().trim());
+          if (matchedMember) {
+            list.push({
+              id: `${p.id}-pm`,
+              project: p,
+              field: 'Owner (PM)',
+              local: pmName,
+              jira: p.jiraSyncDetails.assigneeName,
+              action: () => handleUpdate(p.id, 'pmId', matchedMember.id)
+            });
+          }
+        }
+        // Risk Mismatch
+        const localRisk = p.riskLevel || 'Low';
+        const jiraPriority = p.jiraSyncDetails.priority || 'Medium';
+        const isRiskAligned = (localRisk === 'Low' && (jiraPriority === 'Low' || jiraPriority === 'Lowest')) ||
+                              (localRisk === 'Medium' && (jiraPriority === 'Medium' || jiraPriority === 'Normal')) ||
+                              (localRisk === 'High' && (jiraPriority === 'High' || jiraPriority === 'Highest' || jiraPriority === 'Critical'));
+        if (!isRiskAligned) {
+          const resolvedRisk = jiraPriority === 'Lowest' || jiraPriority === 'Low' ? 'Low' :
+                               jiraPriority === 'Highest' || jiraPriority === 'Critical' || jiraPriority === 'High' ? 'High' : 'Medium';
+          list.push({
+            id: `${p.id}-risk`,
+            project: p,
+            field: 'Risk Level',
+            local: localRisk,
+            jira: jiraPriority,
+            action: () => handleUpdate(p.id, 'riskLevel', resolvedRisk as any)
+          });
+        }
+      }
+    });
+    return list;
+  }, [localProjects, teamMembers]);
   
   // Sync with main state automatically (Debounced)
   useEffect(() => {
@@ -959,6 +1140,13 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                 <Plus size={14} /> New Project
               </button>
             )}
+            <button 
+              onClick={() => setShowJiraHub(true)} 
+              className="flex items-center gap-1 text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg font-bold shadow-sm transition-all hover:scale-105 active:scale-95 cursor-pointer"
+            >
+              <div className="w-3.5 h-3.5 rounded bg-white text-blue-600 flex items-center justify-center font-black text-[9px] select-none shadow-sm pb-px">J</div>
+              Jira Status Hub
+            </button>
             {isManager && (
               <div className="flex items-center">
                 <button 
@@ -1386,8 +1574,43 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                           value={p.name} 
                           onChange={e => handleUpdate(p.id, 'name', e.target.value)} 
                           disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                          className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200 font-medium text-xs shadow-sm disabled:cursor-not-allowed transition-colors" 
+                          className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-medium text-[11px] shadow-sm disabled:cursor-not-allowed transition-colors" 
                         />
+                        {p.jiraKey ? (
+                          <div 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!isExpanded) toggleExpand(p.id);
+                            }}
+                            title={p.jiraSyncDetails ? `Jira Status: "${p.jiraSyncDetails.status}". Click project to inspect.` : "Linked: Click project to configure alignment."}
+                            className={cn(
+                              "shrink-0 flex items-center gap-0.5 cursor-pointer text-[9px] font-bold px-1 py-0.25 rounded border transition-all hover:scale-105 active:scale-95",
+                              p.jiraSyncDetails 
+                                ? compareStage(p.stage, p.jiraSyncDetails.status)
+                                  ? "bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-800"
+                                  : "bg-rose-50 text-rose-600 border-rose-300 dark:bg-rose-950/25 dark:text-rose-400 dark:border-rose-900 animate-pulse font-extrabold"
+                                : "bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 font-mono"
+                            )}
+                          >
+                            <Link2 size={8} className="shrink-0" />
+                            <span>{p.jiraKey}</span>
+                            {p.jiraSyncDetails && !compareStage(p.stage, p.jiraSyncDetails.status) && (
+                              <span className="text-[8px] font-bold text-rose-600 dark:text-rose-400 animate-bounce">⚡</span>
+                            )}
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!isExpanded) toggleExpand(p.id);
+                            }}
+                            title="Connect Jira Issue"
+                            className="shrink-0 flex items-center justify-center p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-300 dark:text-slate-600 hover:text-blue-500 transition-all font-bold text-[10px]"
+                          >
+                            <Link2 size={11} />
+                          </button>
+                        )}
                         <label 
                           title="Quick Project"
                           className={cn(
@@ -1852,6 +2075,176 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                             );
                           })()}
 
+                          {/* JIRA ENTERPRISE SYNC HUB */}
+                          <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-800">
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4 text-left">
+                              <div className="flex items-center gap-2">
+                                <div className="w-5 h-5 rounded bg-blue-600 text-white flex items-center justify-center font-bold text-[10px] tracking-tight">J</div>
+                                <div>
+                                  <h4 className="text-xs font-bold uppercase tracking-widest text-slate-800 dark:text-slate-200">Jira Enterprise Sync</h4>
+                                  <p className="text-[10px] text-slate-400">Validate team allocation, phase alignment, and priority levels directly with external Jira tickets.</p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <label className="text-[10px] font-bold text-slate-400 uppercase">Jira Ticket Key:</label>
+                                <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 px-1.5 py-0.5">
+                                  <input 
+                                    type="text"
+                                    placeholder="e.g. PROJ-101"
+                                    value={p.jiraKey || ''}
+                                    onChange={e => handleUpdate(p.id, 'jiraKey', e.target.value.toUpperCase().trim())}
+                                    className="w-20 bg-transparent text-slate-800 dark:text-slate-100 font-mono text-[11px] font-bold outline-none uppercase"
+                                  />
+                                </div>
+                                {p.jiraKey && (
+                                  <button 
+                                    type="button" 
+                                    onClick={() => handleSyncJiraTicket(p.id, p.jiraKey!)}
+                                    disabled={isSyncingJira === p.id}
+                                    className="flex items-center gap-1 bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-900/20 dark:hover:bg-blue-900/40 dark:text-blue-400 px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-wider transition-colors disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {isSyncingJira === p.id ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} />}
+                                    {p.jiraSyncDetails ? 'Sync' : 'Connect'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {p.jiraKey && p.jiraSyncDetails ? (
+                              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mt-3 text-left">
+                                {/* Jira Details Card */}
+                                <div className="lg:col-span-4 bg-slate-50/50 dark:bg-slate-900/40 rounded-xl border border-slate-200/50 dark:border-slate-800 p-3 flex flex-col justify-between">
+                                  <div>
+                                    <div className="flex justify-between items-center mb-1">
+                                      <span className="text-[9px] font-bold bg-blue-600/10 text-blue-600 rounded px-1.5 py-0.5 font-mono">{p.jiraSyncDetails.key}</span>
+                                      <span className="text-[9px] text-slate-400">Synced {formatDistanceToNowCustom(p.jiraSyncDetails.lastSyncedAt)} ago</span>
+                                    </div>
+                                    <h5 className="text-[11px] font-bold text-slate-800 dark:text-slate-100 line-clamp-2 mt-1">{p.jiraSyncDetails.summary || 'No Title Available'}</h5>
+                                    <div className="text-[9px] text-slate-400 flex items-center gap-1 mt-1">
+                                      <span>Instance:</span>
+                                      <span className="text-blue-500 hover:underline cursor-pointer">
+                                        enterprise.atlassian.net
+                                      </span>
+                                    </div>
+                                  </div>
+                                  
+                                  {p.jiraSyncDetails.isMocked && (
+                                    <div className="mt-3 text-[9px] bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded px-1.5 py-1 text-slate-500 italic">
+                                      ⚡ Running in **Simulated Mode**. Real connection credentials can be appended to your workspace environment.
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Sync Comparison Engine */}
+                                <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+                                  <h5 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Live Alignment Tracker</h5>
+                                  <div className="space-y-2 text-[11px]">
+                                    {/* STAGE/STATUS ALIGNMENT */}
+                                    {(() => {
+                                      const isAligned = compareStage(p.stage, p.jiraSyncDetails?.status || '');
+                                      return (
+                                        <div className="flex items-center justify-between border-b border-slate-50 dark:border-slate-800 pb-1.5">
+                                          <span className="text-slate-500">Project Stage</span>
+                                          <div className="flex items-center gap-4">
+                                            <span className="font-bold text-slate-800 dark:text-slate-200 px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded">{p.stage}</span>
+                                            <ArrowRight size={10} className="text-slate-300" />
+                                            <span className={cn(
+                                              "font-bold px-1.5 py-0.5 rounded",
+                                              isAligned ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400" : "bg-rose-50 text-rose-600 dark:bg-rose-950/20 dark:text-rose-400"
+                                            )}>
+                                              {p.jiraSyncDetails?.status || 'Unknown'} (Jira)
+                                            </span>
+                                            {!isAligned && p.jiraSyncDetails && (
+                                              <button 
+                                                onClick={() => handleUpdate(p.id, 'stage', resolveStage(p.jiraSyncDetails?.status || '', p.stage) as any)}
+                                                className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
+                                              >
+                                                Adopt Stage
+                                              </button>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
+
+                                    {/* PM/ASSIGNEE ALIGNMENT */}
+                                    {(() => {
+                                      const pmName = teamMembers.find(t => t.id === p.pmId)?.name || 'None';
+                                      const isAligned = p.jiraSyncDetails?.assigneeName ? pmName.toLowerCase().trim() === p.jiraSyncDetails.assigneeName.toLowerCase().trim() : false;
+                                      const matchedMember = p.jiraSyncDetails?.assigneeName ? teamMembers.find(t => t.name.toLowerCase().trim() === p.jiraSyncDetails!.assigneeName!.toLowerCase().trim()) : null;
+                                      return (
+                                        <div className="flex items-center justify-between border-b border-slate-50 dark:border-slate-800 pb-1.5">
+                                          <span className="text-slate-500">Project Owner (PM)</span>
+                                          <div className="flex items-center gap-4">
+                                            <span className="font-bold text-slate-800 dark:text-slate-200 px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded">{pmName}</span>
+                                            <ArrowRight size={10} className="text-slate-300" />
+                                            <span className={cn(
+                                              "font-bold px-1.5 py-0.5 rounded",
+                                              isAligned ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400" : "bg-rose-50 text-rose-600 dark:bg-rose-950/20 dark:text-rose-400"
+                                            )}>
+                                              {p.jiraSyncDetails?.assigneeName || 'Unassigned'} (Jira)
+                                            </span>
+                                            {!isAligned && matchedMember && (
+                                              <button 
+                                                onClick={() => handleUpdate(p.id, 'pmId', matchedMember.id)}
+                                                className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
+                                              >
+                                                Adopt Assignee
+                                              </button>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
+
+                                    {/* RISK/PRIORITY ALIGNMENT */}
+                                    {(() => {
+                                      const localRisk = p.riskLevel || 'Low';
+                                      const jiraPriority = p.jiraSyncDetails?.priority || 'Medium';
+                                      const isAligned = (localRisk === 'Low' && (jiraPriority === 'Low' || jiraPriority === 'Lowest')) ||
+                                                        (localRisk === 'Medium' && (jiraPriority === 'Medium' || jiraPriority === 'Normal')) ||
+                                                        (localRisk === 'High' && (jiraPriority === 'High' || jiraPriority === 'Highest' || jiraPriority === 'Critical'));
+                                      
+                                      const resolvedRisk = jiraPriority === 'Lowest' || jiraPriority === 'Low' ? 'Low' :
+                                                           jiraPriority === 'Highest' || jiraPriority === 'Critical' || jiraPriority === 'High' ? 'High' : 'Medium';
+                                      return (
+                                        <div className="flex items-center justify-between pb-1">
+                                          <span className="text-slate-500">Local Risk Level</span>
+                                          <div className="flex items-center gap-4">
+                                            <span className="font-bold text-slate-800 dark:text-slate-200 px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded">{localRisk}</span>
+                                            <ArrowRight size={10} className="text-slate-300" />
+                                            <span className={cn(
+                                              "font-bold px-1.5 py-0.5 rounded",
+                                              isAligned ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400" : "bg-rose-50 text-rose-600 dark:bg-rose-950/20 dark:text-rose-400"
+                                            )}>
+                                              {jiraPriority} (Jira)
+                                            </span>
+                                            {!isAligned && (
+                                              <button 
+                                                onClick={() => handleUpdate(p.id, 'riskLevel', resolvedRisk as any)}
+                                                className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
+                                              >
+                                                Adopt Risk
+                                              </button>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
+                                  </div>
+                                </div>
+                              </div>
+                            ) : p.jiraKey ? (
+                              <div className="mt-2 text-[10px] text-slate-400 italic bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-2 rounded flex items-center justify-between text-left">
+                                <span>Click <strong>Connect</strong> above to sync live metadata from Atlassian for JIRA reference.</span>
+                              </div>
+                            ) : (
+                              <div className="mt-2 text-[10px] text-slate-400 italic bg-amber-500/5 border border-amber-500/10 p-2 rounded text-left">
+                                No active Jira issue is linked to this project. Enter a Jira ticket key (e.g. <strong>PROJ-101</strong>) above to connect and monitor alignment.
+                              </div>
+                            )}
+                          </div>
+
                           <div className="mt-8">
                             <div className="flex items-center gap-2 mb-3 text-slate-600 dark:text-slate-400">
                               <Users size={16} />
@@ -1947,6 +2340,139 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       </div>
 
       <AnimatePresence>
+        {showJiraHub && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 30 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 30 }}
+              className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-4xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[85vh]"
+            >
+              <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/40 shrink-0">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-sm pb-px">J</div>
+                  <div className="text-left">
+                    <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm">Jira Enterprise Portfolio Alignment</h3>
+                    <p className="text-[10px] text-slate-400">Review status discrepancies, verify assignees, and pull batch updates from external Jira tickets.</p>
+                  </div>
+                </div>
+                <button onClick={() => setShowJiraHub(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 font-bold p-1 bg-slate-200/50 dark:bg-slate-800 rounded-full h-6 w-6 flex items-center justify-center text-xs transition-colors hover:scale-105 active:scale-95 cursor-pointer">✕</button>
+              </div>
+
+              <div className="p-6 space-y-6 overflow-y-auto flex-1">
+                {/* Stats Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="bg-slate-50 dark:bg-slate-800/20 p-4 rounded-2xl border border-slate-200/40 dark:border-slate-800 flex flex-col justify-between text-left">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Total Active Projects</span>
+                    <span className="text-2xl font-black text-slate-800 dark:text-slate-200 font-mono mt-1">
+                      {localProjects.length}
+                    </span>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-800/20 p-4 rounded-2xl border border-slate-200/40 dark:border-slate-800 flex flex-col justify-between text-left">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Connected Jira Tickets</span>
+                    <span className="text-2xl font-black text-blue-600 dark:text-blue-400 font-mono mt-1">
+                      {localProjects.filter(p => !!p.jiraKey).length}
+                    </span>
+                  </div>
+                  <div className="bg-slate-50 dark:bg-slate-800/20 p-4 rounded-2xl border border-slate-200/40 dark:border-slate-800 flex flex-col justify-between text-left">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Active Alignment Discrepancies</span>
+                    <span className={cn(
+                      "text-2xl font-black font-mono mt-1",
+                      discrepancies.length > 0 ? "text-rose-600 dark:text-rose-400 animate-pulse" : "text-emerald-600 dark:text-emerald-400"
+                    )}>
+                      {discrepancies.length}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Batch Sync action Bar */}
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 bg-blue-50/50 dark:bg-blue-950/10 border border-blue-100 dark:border-blue-900 rounded-2xl text-left">
+                  <div>
+                    <h4 className="text-xs font-bold text-blue-800 dark:text-blue-400">Jira Integration Workspace</h4>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 max-w-xl">Synchronize all linked project keys sequentially. Local edits retain higher priority - nothing is overwritten without user confirmation.</p>
+                  </div>
+                  <button
+                    onClick={handleBulkSyncAll}
+                    disabled={isBulkSyncing || localProjects.filter(p => !!p.jiraKey).length === 0}
+                    className="shrink-0 flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-sm transition-all active:scale-95 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    {isBulkSyncing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                    {isBulkSyncing ? 'Batch Syncing...' : 'Sync All Jira Tickets'}
+                  </button>
+                </div>
+
+                {/* Discrepancies Comparison Engine */}
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-3 text-left">Live Alignment Ledger</h4>
+                  
+                  {discrepancies.length === 0 ? (
+                    <div className="bg-emerald-500/5 border border-emerald-500/10 rounded-2xl p-6 text-center">
+                      <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 mx-auto mb-3">✓</div>
+                      <h5 className="font-bold text-slate-800 dark:text-slate-200 text-sm font-sans">Perfect Portfolio Alignment</h5>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">No stage, priority or project manager mismatches found between local records and the connected Jira tickets.</p>
+                    </div>
+                  ) : (
+                    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-inner max-h-[350px] overflow-y-auto">
+                      <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
+                        <thead className="bg-slate-50 dark:bg-slate-800/40 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                          <tr>
+                            <th className="p-3">Project / Ticket</th>
+                            <th className="p-3">Field</th>
+                            <th className="p-3">Local App Value</th>
+                            <th className="p-3">Jira Core Value</th>
+                            <th className="p-3 text-right">Alignment Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-transparent">
+                          {discrepancies.map(disp => (
+                            <tr key={disp.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                              <td className="p-3">
+                                <div className="font-bold text-slate-800 dark:text-slate-200">{disp.project.name}</div>
+                                <div className="text-[10px] font-mono text-blue-600 dark:text-blue-400 font-bold">{disp.project.jiraKey}</div>
+                              </td>
+                              <td className="p-3 font-semibold text-slate-500 dark:text-slate-400 text-left">
+                                {disp.field}
+                              </td>
+                              <td className="p-3 text-left">
+                                <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 rounded font-semibold text-[11px] border border-slate-200/50 dark:border-slate-700">
+                                  {disp.local}
+                                </span>
+                              </td>
+                              <td className="p-3 text-left">
+                                <span className="px-2 py-0.5 bg-blue-50/50 text-blue-600 border border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900 rounded font-bold text-[11px]">
+                                  {disp.jira}
+                                </span>
+                              </td>
+                              <td className="p-3 text-right">
+                                <button
+                                  onClick={() => disp.action()}
+                                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-[10px] px-2.5 py-1 rounded-lg transition-transform active:scale-95 shadow-sm cursor-pointer"
+                                >
+                                  Adopt Jira Value
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/30 flex justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowJiraHub(false)}
+                  className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs px-4 py-2 rounded-xl transition-colors cursor-pointer border border-slate-200 dark:border-slate-700"
+                >
+                  Close Hub
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
         {riskModalProject && pendingRiskLevel && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
             <motion.div
