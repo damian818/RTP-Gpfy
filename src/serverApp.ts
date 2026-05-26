@@ -86,7 +86,7 @@ app.get('/api/jira/issue/:key', async (req, res) => {
         const responseData = await new Promise<HttpsResult>((resolve, reject) => {
           const options = {
             hostname: domain,
-            path: `/rest/api/3/issue/${cleanKey}`,
+            path: `/rest/api/3/issue/${cleanKey}?expand=names`,
             method: 'GET',
             headers: {
               'Authorization': authHeader,
@@ -126,15 +126,58 @@ app.get('/api/jira/issue/:key', async (req, res) => {
           const priority = data.fields?.priority?.name || 'Medium';
           const dueDate = data.fields?.duedate || null;
 
+          // Resolve Custom Fields
+          let projectManagerFieldKey: string | null = null;
+          let functionalAnalystFieldKey: string | null = null;
+
+          if (data.names) {
+            for (const [key, value] of Object.entries(data.names)) {
+              const valStr = String(value).toLowerCase().trim();
+              if (valStr === 'project manager') {
+                projectManagerFieldKey = key;
+              } else if (valStr === 'functional analyst') {
+                functionalAnalystFieldKey = key;
+              }
+            }
+          }
+
+          let pmName = 'Unassigned';
+          if (projectManagerFieldKey && data.fields?.[projectManagerFieldKey]) {
+            const pmFieldVal = data.fields[projectManagerFieldKey];
+            if (pmFieldVal && typeof pmFieldVal === 'object') {
+              pmName = pmFieldVal.displayName || pmFieldVal.name || pmFieldVal.value || 'Unassigned';
+            } else if (typeof pmFieldVal === 'string') {
+              pmName = pmFieldVal;
+            }
+          } else {
+            pmName = assigneeName;
+          }
+
+          let faName = 'Unassigned';
+          if (functionalAnalystFieldKey && data.fields?.[functionalAnalystFieldKey]) {
+            const faFieldVal = data.fields[functionalAnalystFieldKey];
+            if (faFieldVal && typeof faFieldVal === 'object') {
+              faName = faFieldVal.displayName || faFieldVal.name || faFieldVal.value || 'Unassigned';
+            } else if (typeof faFieldVal === 'string') {
+              faName = faFieldVal;
+            }
+          }
+
+          // Build Jira web link
+          const issueUrl = `${jiraUrl.replace(/\/$/, '')}/browse/${cleanKey}`;
+
           return res.json({
             key: cleanKey,
             summary,
             status,
             assigneeName,
+            projectManager: pmName,
+            functionalAnalyst: faName,
             priority,
             dueDate,
             lastSyncedAt: new Date().toISOString(),
-            isMocked: false
+            isMocked: false,
+            url: issueUrl
           });
         } else {
           console.warn(`Jira API returned status ${responseData.statusCode} for ${cleanKey}. Falling back to simulation mode.`);
@@ -146,19 +189,21 @@ app.get('/api/jira/issue/:key', async (req, res) => {
     }
 
     // Default high-fidelity sandbox fallback
-    const mockDb: Record<string, { summary: string; status: string; assigneeName: string; priority: string; dueDate?: string }> = {
-      'PROJ-101': { summary: 'Initial workspace preparation and DB handshake', status: 'In Progress', assigneeName: 'Damian PM', priority: 'High', dueDate: '2026-06-15' },
-      'PROJ-102': { summary: 'Customer API design and onboarding parameters', status: 'Code Review', assigneeName: 'Jane Smith', priority: 'Medium', dueDate: '2026-06-30' },
-      'PROJ-103': { summary: 'Security review & compliance audit checklist', status: 'Blocked', assigneeName: 'Bob Johnson', priority: 'Critical', dueDate: '2026-05-28' },
-      'PROJ-104': { summary: 'Production load testing and telemetry integration', status: 'To Do', assigneeName: 'Alice Williams', priority: 'Low', dueDate: '2026-07-10' },
-      'PROJ-105': { summary: 'Enterprise single-sign-on setup and SAML assertion', status: 'Done', assigneeName: 'David Miller', priority: 'High', dueDate: '2026-05-20' },
+    const mockDb: Record<string, { summary: string; status: string; assigneeName: string; projectManager?: string; functionalAnalyst?: string; priority: string; dueDate?: string }> = {
+      'PROJ-101': { summary: 'Initial workspace preparation and DB handshake', status: 'In Progress', assigneeName: 'Damian Ortiz', projectManager: 'Damian Ortiz', functionalAnalyst: 'Jane Smith', priority: 'P1 - Low', dueDate: '2026-06-15' },
+      'PROJ-102': { summary: 'Customer API design and onboarding parameters', status: 'Code Review', assigneeName: 'Jane Smith', projectManager: 'Jane Smith', functionalAnalyst: 'Bob Johnson', priority: 'P2 - Medium', dueDate: '2026-06-30' },
+      'PROJ-103': { summary: 'Security review & compliance audit checklist', status: 'Blocked', assigneeName: 'Bob Johnson', projectManager: 'Bob Johnson', functionalAnalyst: 'Jane Smith', priority: 'High', dueDate: '2026-05-28' },
+      'PROJ-104': { summary: 'Production load testing and telemetry integration', status: 'To Do', assigneeName: 'Alice Williams', projectManager: 'Alice Williams', functionalAnalyst: 'Bob Johnson', priority: 'P1 - Low', dueDate: '2026-07-10' },
+      'PROJ-105': { summary: 'Enterprise single-sign-on setup and SAML assertion', status: 'Done', assigneeName: 'David Miller', projectManager: 'David Miller', functionalAnalyst: 'Alice Williams', priority: 'High', dueDate: '2026-05-20' },
     };
 
     const mockTicket = mockDb[cleanKey] || {
       summary: `Automated Ticket sync for ${cleanKey}`,
       status: 'In Progress',
       assigneeName: 'Damian PM',
-      priority: 'Medium',
+      projectManager: 'Damian PM',
+      functionalAnalyst: 'Alice Williams',
+      priority: 'P2 - Medium',
       dueDate: new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString().split('T')[0]
     };
 
@@ -167,10 +212,13 @@ app.get('/api/jira/issue/:key', async (req, res) => {
       summary: mockTicket.summary,
       status: mockTicket.status,
       assigneeName: mockTicket.assigneeName,
+      projectManager: mockTicket.projectManager,
+      functionalAnalyst: mockTicket.functionalAnalyst,
       priority: mockTicket.priority,
       dueDate: mockTicket.dueDate,
       lastSyncedAt: new Date().toISOString(),
-      isMocked: true
+      isMocked: true,
+      url: `https://gappify.atlassian.net/browse/${cleanKey}`
     });
   } catch (error: any) {
     const errorMsg = error && typeof error === 'object' ? (error.message || String(error)) : String(error);

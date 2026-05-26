@@ -163,36 +163,65 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         }
         // PM Assignee mismatch
         const pmName = teamMembers.find(t => t.id === p.pmId)?.name || 'None';
-        const isAssigneeAligned = p.jiraSyncDetails.assigneeName ? pmName.toLowerCase().trim() === p.jiraSyncDetails.assigneeName.toLowerCase().trim() : false;
-        if (!isAssigneeAligned && p.jiraSyncDetails.assigneeName) {
-          const matchedMember = teamMembers.find(t => t.name.toLowerCase().trim() === p.jiraSyncDetails!.assigneeName!.toLowerCase().trim());
+        const jiraPm = p.jiraSyncDetails.projectManager || p.jiraSyncDetails.assigneeName || '';
+        const isPmAligned = jiraPm ? pmName.toLowerCase().trim() === jiraPm.toLowerCase().trim() : true;
+        if (!isPmAligned && jiraPm) {
+          const matchedMember = teamMembers.find(t => t.name.toLowerCase().trim() === jiraPm.toLowerCase().trim());
           if (matchedMember) {
             list.push({
               id: `${p.id}-pm`,
               project: p,
               field: 'Owner (PM)',
               local: pmName,
-              jira: p.jiraSyncDetails.assigneeName,
+              jira: jiraPm,
               action: () => handleUpdate(p.id, 'pmId', matchedMember.id)
             });
           }
         }
+
+        // FA Assignee mismatch
+        const faName = teamMembers.find(t => t.id === p.faId)?.name || 'None';
+        const jiraFa = p.jiraSyncDetails.functionalAnalyst || '';
+        const isFaAligned = jiraFa ? faName.toLowerCase().trim() === jiraFa.toLowerCase().trim() : true;
+        if (!isFaAligned && jiraFa) {
+          const matchedMember = teamMembers.find(t => t.name.toLowerCase().trim() === jiraFa.toLowerCase().trim());
+          if (matchedMember) {
+            list.push({
+              id: `${p.id}-fa`,
+              project: p,
+              field: 'Functional Analyst (FA)',
+              local: faName,
+              jira: jiraFa,
+              action: () => handleUpdate(p.id, 'faId', matchedMember.id)
+            });
+          }
+        }
+
         // Risk Mismatch
         const localRisk = p.riskLevel || 'Low';
         const jiraPriority = p.jiraSyncDetails.priority || 'Medium';
-        const isRiskAligned = (localRisk === 'Low' && (jiraPriority === 'Low' || jiraPriority === 'Lowest')) ||
-                              (localRisk === 'Medium' && (jiraPriority === 'Medium' || jiraPriority === 'Normal')) ||
-                              (localRisk === 'High' && (jiraPriority === 'High' || jiraPriority === 'Highest' || jiraPriority === 'Critical'));
+        
+        const mappedJiraRisk = (priority: string): 'Low' | 'Medium' | 'High' => {
+          const pLower = (priority || '').toLowerCase().trim();
+          if (pLower.includes('low') || pLower.includes('lowest') || pLower.includes('p1')) {
+            return 'Low';
+          }
+          if (pLower.includes('high') || pLower.includes('highest') || pLower.includes('p3') || pLower.includes('critical')) {
+            return 'High';
+          }
+          return 'Medium';
+        };
+
+        const expectedRisk = mappedJiraRisk(jiraPriority);
+        const isRiskAligned = localRisk === expectedRisk;
         if (!isRiskAligned) {
-          const resolvedRisk = jiraPriority === 'Lowest' || jiraPriority === 'Low' ? 'Low' :
-                               jiraPriority === 'Highest' || jiraPriority === 'Critical' || jiraPriority === 'High' ? 'High' : 'Medium';
           list.push({
             id: `${p.id}-risk`,
             project: p,
             field: 'Risk Level',
             local: localRisk,
             jira: jiraPriority,
-            action: () => handleUpdate(p.id, 'riskLevel', resolvedRisk as any)
+            action: () => handleUpdate(p.id, 'riskLevel', expectedRisk as any)
           });
         }
       }
@@ -1463,7 +1492,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         <table className="w-full text-xs text-left relative table-auto">
           <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase tracking-widest font-bold border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10 shadow-sm text-[10px]">
             <tr>
-              <th className="p-1 px-2 w-[170px] min-w-[170px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('name')}>
+              <th className="p-1 px-2 w-[280px] min-w-[280px] cursor-pointer hover:text-cyan-600 transition-colors" onClick={() => toggleSort('name')}>
                 <div className="flex items-center gap-1">
                   Project Name {sortField === 'name' && (sortDirection === 'asc' ? '↑' : '↓')}
                 </div>
@@ -1574,29 +1603,41 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                           value={p.name} 
                           onChange={e => handleUpdate(p.id, 'name', e.target.value)} 
                           disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
-                          className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-medium text-[11px] shadow-sm disabled:cursor-not-allowed transition-colors" 
+                          className="flex-1 min-w-0 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-medium text-[11px] shadow-sm disabled:cursor-not-allowed transition-colors" 
                         />
                         {p.jiraKey ? (
-                          <div 
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (!isExpanded) toggleExpand(p.id);
-                            }}
-                            title={p.jiraSyncDetails ? `Jira Status: "${p.jiraSyncDetails.status}". Click project to inspect.` : "Linked: Click project to configure alignment."}
-                            className={cn(
-                              "shrink-0 flex items-center gap-0.5 cursor-pointer text-[9px] font-bold px-1 py-0.25 rounded border transition-all hover:scale-105 active:scale-95",
-                              p.jiraSyncDetails 
-                                ? compareStage(p.stage, p.jiraSyncDetails.status)
-                                  ? "bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-800"
-                                  : "bg-rose-50 text-rose-600 border-rose-300 dark:bg-rose-950/25 dark:text-rose-400 dark:border-rose-900 animate-pulse font-extrabold"
-                                : "bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 font-mono"
-                            )}
-                          >
-                            <Link2 size={8} className="shrink-0" />
-                            <span>{p.jiraKey}</span>
-                            {p.jiraSyncDetails && !compareStage(p.stage, p.jiraSyncDetails.status) && (
-                              <span className="text-[8px] font-bold text-rose-600 dark:text-rose-400 animate-bounce">⚡</span>
-                            )}
+                          <div className="flex items-center gap-1 shrink-0">
+                            <div 
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!isExpanded) toggleExpand(p.id);
+                              }}
+                              title={p.jiraSyncDetails ? `Jira Status: "${p.jiraSyncDetails.status}". Click project to inspect.` : "Linked: Click project to configure alignment."}
+                              className={cn(
+                                "flex items-center gap-0.5 cursor-pointer text-[9px] font-bold px-1 py-0.25 rounded border transition-all hover:scale-105 active:scale-95",
+                                p.jiraSyncDetails 
+                                  ? compareStage(p.stage, p.jiraSyncDetails.status)
+                                    ? "bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-800"
+                                    : "bg-rose-50 text-rose-600 border-rose-300 dark:bg-rose-950/25 dark:text-rose-400 dark:border-rose-900 animate-pulse font-extrabold"
+                                  : "bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 font-mono"
+                              )}
+                            >
+                              <Link2 size={8} className="shrink-0" />
+                              <span>{p.jiraKey}</span>
+                              {p.jiraSyncDetails && !compareStage(p.stage, p.jiraSyncDetails.status) && (
+                                <span className="text-[8px] font-bold text-rose-600 dark:text-rose-400 animate-bounce">⚡</span>
+                              )}
+                            </div>
+                            <a
+                              href={p.jiraSyncDetails?.url || `https://gappify.atlassian.net/browse/${p.jiraKey}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="p-1 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                              title="Open Jira Issue"
+                            >
+                              <Link2 size={10} className="stroke-[2.5]" />
+                            </a>
                           </div>
                         ) : (
                           <button
@@ -2116,7 +2157,16 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                 <div className="lg:col-span-4 bg-slate-50/50 dark:bg-slate-900/40 rounded-xl border border-slate-200/50 dark:border-slate-800 p-3 flex flex-col justify-between">
                                   <div>
                                     <div className="flex justify-between items-center mb-1">
-                                      <span className="text-[9px] font-bold bg-blue-600/10 text-blue-600 rounded px-1.5 py-0.5 font-mono">{p.jiraSyncDetails.key}</span>
+                                      <a 
+                                        href={p.jiraSyncDetails.url || `https://gappify.atlassian.net/browse/${p.jiraKey}`} 
+                                        target="_blank" 
+                                        rel="noopener noreferrer"
+                                        className="text-[9px] font-bold bg-blue-600/10 text-blue-600 hover:bg-blue-600/20 rounded px-1.5 py-0.5 font-mono flex items-center gap-0.5 transition-colors cursor-pointer"
+                                        title="Open in Jira"
+                                      >
+                                        <span>{p.jiraSyncDetails.key}</span>
+                                        <Link2 size={8} className="shrink-0" />
+                                      </a>
                                       <span className="text-[9px] text-slate-400">Synced {formatDistanceToNowCustom(p.jiraSyncDetails.lastSyncedAt)} ago</span>
                                     </div>
                                     <h5 className="text-[11px] font-bold text-slate-800 dark:text-slate-100 line-clamp-2 mt-1">{p.jiraSyncDetails.summary || 'No Title Available'}</h5>
@@ -2170,8 +2220,9 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                     {/* PM/ASSIGNEE ALIGNMENT */}
                                     {(() => {
                                       const pmName = teamMembers.find(t => t.id === p.pmId)?.name || 'None';
-                                      const isAligned = p.jiraSyncDetails?.assigneeName ? pmName.toLowerCase().trim() === p.jiraSyncDetails.assigneeName.toLowerCase().trim() : false;
-                                      const matchedMember = p.jiraSyncDetails?.assigneeName ? teamMembers.find(t => t.name.toLowerCase().trim() === p.jiraSyncDetails!.assigneeName!.toLowerCase().trim()) : null;
+                                      const jiraPm = p.jiraSyncDetails?.projectManager || p.jiraSyncDetails?.assigneeName || '';
+                                      const isAligned = jiraPm ? pmName.toLowerCase().trim() === jiraPm.toLowerCase().trim() : true;
+                                      const matchedMember = jiraPm ? teamMembers.find(t => t.name.toLowerCase().trim() === jiraPm.toLowerCase().trim()) : null;
                                       return (
                                         <div className="flex items-center justify-between border-b border-slate-50 dark:border-slate-800 pb-1.5">
                                           <span className="text-slate-500">Project Owner (PM)</span>
@@ -2182,14 +2233,45 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                               "font-bold px-1.5 py-0.5 rounded",
                                               isAligned ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400" : "bg-rose-50 text-rose-600 dark:bg-rose-950/20 dark:text-rose-400"
                                             )}>
-                                              {p.jiraSyncDetails?.assigneeName || 'Unassigned'} (Jira)
+                                              {jiraPm || 'Unassigned'} (Jira PM)
                                             </span>
                                             {!isAligned && matchedMember && (
                                               <button 
                                                 onClick={() => handleUpdate(p.id, 'pmId', matchedMember.id)}
                                                 className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
                                               >
-                                                Adopt Assignee
+                                                Adopt PM
+                                              </button>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
+
+                                    {/* FA ALIGNMENT */}
+                                    {(() => {
+                                      const faName = teamMembers.find(t => t.id === p.faId)?.name || 'None';
+                                      const jiraFa = p.jiraSyncDetails?.functionalAnalyst || '';
+                                      const isAligned = jiraFa ? faName.toLowerCase().trim() === jiraFa.toLowerCase().trim() : true;
+                                      const matchedMember = jiraFa ? teamMembers.find(t => t.name.toLowerCase().trim() === jiraFa.toLowerCase().trim()) : null;
+                                      return (
+                                        <div className="flex items-center justify-between border-b border-slate-50 dark:border-slate-800 pb-1.5">
+                                          <span className="text-slate-500">Functional Analyst (FA)</span>
+                                          <div className="flex items-center gap-4">
+                                            <span className="font-bold text-slate-800 dark:text-slate-200 px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded">{faName}</span>
+                                            <ArrowRight size={10} className="text-slate-300" />
+                                            <span className={cn(
+                                              "font-bold px-1.5 py-0.5 rounded",
+                                              isAligned ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400" : "bg-rose-50 text-rose-600 dark:bg-rose-950/20 dark:text-rose-400"
+                                            )}>
+                                              {jiraFa || 'Unassigned'} (Jira FA)
+                                            </span>
+                                            {!isAligned && matchedMember && (
+                                              <button 
+                                                onClick={() => handleUpdate(p.id, 'faId', matchedMember.id)}
+                                                className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
+                                              >
+                                                Adopt FA
                                               </button>
                                             )}
                                           </div>
@@ -2201,15 +2283,24 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                     {(() => {
                                       const localRisk = p.riskLevel || 'Low';
                                       const jiraPriority = p.jiraSyncDetails?.priority || 'Medium';
-                                      const isAligned = (localRisk === 'Low' && (jiraPriority === 'Low' || jiraPriority === 'Lowest')) ||
-                                                        (localRisk === 'Medium' && (jiraPriority === 'Medium' || jiraPriority === 'Normal')) ||
-                                                        (localRisk === 'High' && (jiraPriority === 'High' || jiraPriority === 'Highest' || jiraPriority === 'Critical'));
                                       
-                                      const resolvedRisk = jiraPriority === 'Lowest' || jiraPriority === 'Low' ? 'Low' :
-                                                           jiraPriority === 'Highest' || jiraPriority === 'Critical' || jiraPriority === 'High' ? 'High' : 'Medium';
+                                      const mappedJiraRisk = (priority: string): 'Low' | 'Medium' | 'High' => {
+                                        const pLower = (priority || '').toLowerCase().trim();
+                                        if (pLower.includes('low') || pLower.includes('lowest') || pLower.includes('p1')) {
+                                          return 'Low';
+                                        }
+                                        if (pLower.includes('high') || pLower.includes('highest') || pLower.includes('p3') || pLower.includes('critical')) {
+                                          return 'High';
+                                        }
+                                        return 'Medium';
+                                      };
+
+                                      const expectedRisk = mappedJiraRisk(jiraPriority);
+                                      const isAligned = localRisk === expectedRisk;
+                                      
                                       return (
                                         <div className="flex items-center justify-between pb-1">
-                                          <span className="text-slate-500">Local Risk Level</span>
+                                          <span className="text-slate-500">Risk Level</span>
                                           <div className="flex items-center gap-4">
                                             <span className="font-bold text-slate-800 dark:text-slate-200 px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded">{localRisk}</span>
                                             <ArrowRight size={10} className="text-slate-300" />
@@ -2221,7 +2312,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                             </span>
                                             {!isAligned && (
                                               <button 
-                                                onClick={() => handleUpdate(p.id, 'riskLevel', resolvedRisk as any)}
+                                                onClick={() => handleUpdate(p.id, 'riskLevel', expectedRisk as any)}
                                                 className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
                                               >
                                                 Adopt Risk
