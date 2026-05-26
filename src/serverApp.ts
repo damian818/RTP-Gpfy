@@ -92,6 +92,9 @@ app.get('/api/jira/issue/:key', async (req, res) => {
 
     // Try actual external request if configured properly
     if (jiraUrl && jiraUser && jiraToken) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000); // 5-second timeout to prevent serverless hanging
+      
       try {
         console.log(`Jira credentials found. Fetching issue ${cleanKey} from ${jiraUrl}...`);
         const domain = jiraUrl.replace(/^https?:\/\//i, '').split('/')[0];
@@ -117,8 +120,11 @@ app.get('/api/jira/issue/:key', async (req, res) => {
           headers: {
             'Authorization': authHeader,
             'Accept': 'application/json'
-          }
+          },
+          signal: controller.signal
         });
+
+        clearTimeout(timeoutId);
 
         if (response.ok) {
           const data: any = await response.json();
@@ -142,6 +148,7 @@ app.get('/api/jira/issue/:key', async (req, res) => {
           console.warn(`Jira API returned status ${response.status} for ${cleanKey}. Falling back to simulation mode.`);
         }
       } catch (err: any) {
+        clearTimeout(timeoutId);
         const errMsg = err && typeof err === 'object' ? (err.message || String(err)) : String(err);
         console.error(`Failed to fetch from real Jira: ${errMsg}. Falling back to simulation.`);
       }
@@ -181,7 +188,14 @@ app.get('/api/jira/issue/:key', async (req, res) => {
     res.status(500).json({ 
       error: 'Internal Server Error', 
       message: errorMsg,
-      stack: process.env.NODE_ENV !== 'production' ? errorStack : undefined
+      stack: errorStack,
+      diagnostics: {
+        hasJiraUrl: !!process.env.JIRA_INSTANCE_URL,
+        hasJiraUser: !!process.env.JIRA_USER_EMAIL,
+        hasJiraToken: !!process.env.JIRA_API_TOKEN,
+        nodeVersion: process.version,
+        env: process.env.NODE_ENV || 'not-specified'
+      }
     });
   }
 });
