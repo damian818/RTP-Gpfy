@@ -19,26 +19,6 @@ function getSupabase() {
   return supabaseClient;
 }
 
-// Test connection on startup in a non-blocking way
-(async () => {
-  try {
-    const url = process.env.VITE_SUPABASE_URL;
-    const key = process.env.VITE_SUPABASE_ANON_KEY;
-    if (!url || !key) {
-      console.warn('Supabase credentials missing. Postponing connection test.');
-      return;
-    }
-    const { error } = await getSupabase().from('app_state').select('id').limit(1);
-    if (error) {
-      console.error('Supabase connection test failed:', error.message);
-    } else {
-      console.log('Supabase connection test successful.');
-    }
-  } catch (err: any) {
-    console.error('Supabase promise rejected on startup:', err?.message || err);
-  }
-})();
-
 const app = express();
 
 app.use(cors());
@@ -92,39 +72,26 @@ app.get('/api/jira/issue/:key', async (req, res) => {
 
     // Try actual external request if configured properly
     if (jiraUrl && jiraUser && jiraToken) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000); // 5-second timeout to prevent serverless hanging
-      
       try {
         console.log(`Jira credentials found. Fetching issue ${cleanKey} from ${jiraUrl}...`);
         const domain = jiraUrl.replace(/^https?:\/\//i, '').split('/')[0];
         const apiUrl = `https://${domain}/rest/api/3/issue/${cleanKey}`;
         
-        // Base64 encoding fully safe for different Node and Edge environments
-        let authHeader = '';
-        if (typeof Buffer !== 'undefined') {
-          authHeader = 'Basic ' + Buffer.from(`${jiraUser}:${jiraToken}`).toString('base64');
-        } else if (typeof btoa === 'function') {
-          authHeader = 'Basic ' + btoa(`${jiraUser}:${jiraToken}`);
-        } else {
-          throw new Error('Environment has neither Buffer nor btoa for base64 encoding');
-        }
+        const authHeader = 'Basic ' + Buffer.from(`${jiraUser}:${jiraToken}`).toString('base64');
 
-        const fetchFn = typeof globalThis.fetch === 'function' ? globalThis.fetch : null;
-        if (!fetchFn) {
-          throw new Error('Native fetch is not supported in this runtime. Falling back to mock simulation.');
-        }
+        // Safe check for modern AbortSignal.timeout (Node 18+) to avoid hangs
+        const signal = (typeof AbortSignal !== 'undefined' && typeof (AbortSignal as any).timeout === 'function')
+          ? (AbortSignal as any).timeout(5000)
+          : undefined;
 
-        const response = await fetchFn(apiUrl, {
+        const response = await fetch(apiUrl, {
           method: 'GET',
           headers: {
             'Authorization': authHeader,
             'Accept': 'application/json'
           },
-          signal: controller.signal
+          signal
         });
-
-        clearTimeout(timeoutId);
 
         if (response.ok) {
           const data: any = await response.json();
@@ -148,7 +115,6 @@ app.get('/api/jira/issue/:key', async (req, res) => {
           console.warn(`Jira API returned status ${response.status} for ${cleanKey}. Falling back to simulation mode.`);
         }
       } catch (err: any) {
-        clearTimeout(timeoutId);
         const errMsg = err && typeof err === 'object' ? (err.message || String(err)) : String(err);
         console.error(`Failed to fetch from real Jira: ${errMsg}. Falling back to simulation.`);
       }
