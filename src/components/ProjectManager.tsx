@@ -2420,12 +2420,22 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                               {p.jiraSyncDetails?.status || 'Unknown'} (Jira)
                                             </span>
                                             {!isAligned && p.jiraSyncDetails && (
-                                              <button 
-                                                onClick={() => handleUpdate(p.id, 'stage', resolveStage(p.jiraSyncDetails?.status || '', p.stage) as any)}
-                                                className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
-                                              >
-                                                Adopt Stage
-                                              </button>
+                                              <div className="flex gap-1.5">
+                                                <button 
+                                                  onClick={() => handleUpdate(p.id, 'stage', resolveStage(p.jiraSyncDetails?.status || '', p.stage) as any)}
+                                                  className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                  title="Pull from Jira"
+                                                >
+                                                  Adopt Stage
+                                                </button>
+                                                <button 
+                                                  onClick={() => handlePushToJira(p.id, p.jiraKey!, 'stage', p.stage)}
+                                                  className="text-[9px] bg-blue-600 hover:bg-blue-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                  title="Push to Jira"
+                                                >
+                                                  Push Stage
+                                                </button>
+                                              </div>
                                             )}
                                           </div>
                                         </div>
@@ -2455,13 +2465,25 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                             )}>
                                               {jiraPm || 'Unassigned'} (Jira PM)
                                             </span>
-                                            {!isAligned && matchedMember && (
-                                              <button 
-                                                onClick={() => handleUpdate(p.id, 'pmId', matchedMember.id)}
-                                                className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
-                                              >
-                                                Adopt PM
-                                              </button>
+                                            {!isAligned && (
+                                              <div className="flex gap-1.5">
+                                                {matchedMember && (
+                                                  <button 
+                                                    onClick={() => handleUpdate(p.id, 'pmId', matchedMember.id)}
+                                                    className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                    title="Pull from Jira"
+                                                  >
+                                                    Adopt PM
+                                                  </button>
+                                                )}
+                                                <button 
+                                                  onClick={() => handlePushToJira(p.id, p.jiraKey!, 'projectManager', pmJiraName)}
+                                                  className="text-[9px] bg-blue-600 hover:bg-blue-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                  title="Push to Jira"
+                                                >
+                                                  Push PM
+                                                </button>
+                                              </div>
                                             )}
                                           </div>
                                         </div>
@@ -2491,13 +2513,25 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                             )}>
                                               {jiraFa || 'Unassigned'} (Jira FA)
                                             </span>
-                                            {!isAligned && matchedMember && (
-                                              <button 
-                                                onClick={() => handleUpdate(p.id, 'faId', matchedMember.id)}
-                                                className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
-                                              >
-                                                Adopt FA
-                                              </button>
+                                            {!isAligned && (
+                                              <div className="flex gap-1.5">
+                                                {matchedMember && (
+                                                  <button 
+                                                    onClick={() => handleUpdate(p.id, 'faId', matchedMember.id)}
+                                                    className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                    title="Pull from Jira"
+                                                  >
+                                                    Adopt FA
+                                                  </button>
+                                                )}
+                                                <button 
+                                                  onClick={() => handlePushToJira(p.id, p.jiraKey!, 'functionalAnalyst', faJiraName)}
+                                                  className="text-[9px] bg-blue-600 hover:bg-blue-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                  title="Push to Jira"
+                                                >
+                                                  Push FA
+                                                </button>
+                                              </div>
                                             )}
                                           </div>
                                         </div>
@@ -2536,12 +2570,22 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                               {expectedRisk} (Jira)
                                             </span>
                                             {!isAligned && (
-                                              <button 
-                                                onClick={() => handleUpdate(p.id, 'riskLevel', expectedRisk as any)}
-                                                className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
-                                              >
-                                                Adopt Risk
-                                              </button>
+                                              <div className="flex gap-1.5">
+                                                <button 
+                                                  onClick={() => handleUpdate(p.id, 'riskLevel', expectedRisk as any)}
+                                                  className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                  title="Pull from Jira"
+                                                >
+                                                  Adopt Risk
+                                                </button>
+                                                <button 
+                                                  onClick={() => handlePushToJira(p.id, p.jiraKey!, 'riskLevel', localRisk)}
+                                                  className="text-[9px] bg-blue-600 hover:bg-blue-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                  title="Push to Jira"
+                                                >
+                                                  Push Risk
+                                                </button>
+                                              </div>
                                             )}
                                           </div>
                                         </div>
@@ -2568,12 +2612,22 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                               {mappedSegment} (Jira)
                                             </span>
                                             {!isAligned && (
-                                              <button 
-                                                onClick={() => handleUpdate(p.id, 'clientSize', mappedSegment as any)}
-                                                className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
-                                              >
-                                                Adopt Size
-                                              </button>
+                                              <div className="flex gap-1.5">
+                                                <button 
+                                                  onClick={() => handleUpdate(p.id, 'clientSize', mappedSegment as any)}
+                                                  className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                  title="Pull from Jira"
+                                                >
+                                                  Adopt Size
+                                                </button>
+                                                <button 
+                                                  onClick={() => handlePushToJira(p.id, p.jiraKey!, 'marketSegment', localSize)}
+                                                  className="text-[9px] bg-blue-600 hover:bg-blue-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                  title="Push to Jira"
+                                                >
+                                                  Push Size
+                                                </button>
+                                              </div>
                                             )}
                                           </div>
                                         </div>
@@ -2599,12 +2653,24 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                               {jiraCreated || 'No Date'} (Jira)
                                             </span>
                                             {!isAligned && jiraCreated && (
-                                              <button 
-                                                onClick={() => handleUpdate(p.id, 'projectStartDate', jiraCreated)}
-                                                className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
-                                              >
-                                                Adopt Date
-                                              </button>
+                                              <div className="flex gap-1.5">
+                                                <button 
+                                                  onClick={() => handleUpdate(p.id, 'projectStartDate', jiraCreated)}
+                                                  className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                  title="Pull from Jira"
+                                                >
+                                                  Adopt Date
+                                                </button>
+                                                {localStart && (
+                                                  <button 
+                                                    onClick={() => handlePushToJira(p.id, p.jiraKey!, 'created', localStart)}
+                                                    className="text-[9px] bg-blue-600 hover:bg-blue-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                    title="Push to Jira"
+                                                  >
+                                                    Push Date
+                                                  </button>
+                                                )}
+                                              </div>
                                             )}
                                           </div>
                                         </div>
