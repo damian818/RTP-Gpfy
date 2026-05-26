@@ -79,8 +79,12 @@ app.get('/api/data', async (req, res) => {
 app.get('/api/jira/issue/:key', async (req, res) => {
   try {
     const { key } = req.params;
-    const cleanKey = key.toUpperCase().trim();
+    const cleanKey = key ? String(key).toUpperCase().trim() : '';
     console.log(`GET /api/jira/issue/${cleanKey} - Request received`);
+
+    if (!cleanKey) {
+      return res.status(400).json({ error: 'Bad Request', message: 'Jira key is required.' });
+    }
 
     const jiraUrl = process.env.JIRA_INSTANCE_URL;
     const jiraUser = process.env.JIRA_USER_EMAIL;
@@ -90,11 +94,25 @@ app.get('/api/jira/issue/:key', async (req, res) => {
     if (jiraUrl && jiraUser && jiraToken) {
       try {
         console.log(`Jira credentials found. Fetching issue ${cleanKey} from ${jiraUrl}...`);
-        const domain = jiraUrl.replace(/^https?:\/\//, '').split('/')[0];
+        const domain = jiraUrl.replace(/^https?:\/\//i, '').split('/')[0];
         const apiUrl = `https://${domain}/rest/api/3/issue/${cleanKey}`;
         
-        const authHeader = 'Basic ' + Buffer.from(`${jiraUser}:${jiraToken}`).toString('base64');
-        const response = await fetch(apiUrl, {
+        // Base64 encoding fully safe for different Node and Edge environments
+        let authHeader = '';
+        if (typeof Buffer !== 'undefined') {
+          authHeader = 'Basic ' + Buffer.from(`${jiraUser}:${jiraToken}`).toString('base64');
+        } else if (typeof btoa === 'function') {
+          authHeader = 'Basic ' + btoa(`${jiraUser}:${jiraToken}`);
+        } else {
+          throw new Error('Environment has neither Buffer nor btoa for base64 encoding');
+        }
+
+        const fetchFn = typeof globalThis.fetch === 'function' ? globalThis.fetch : null;
+        if (!fetchFn) {
+          throw new Error('Native fetch is not supported in this runtime. Falling back to mock simulation.');
+        }
+
+        const response = await fetchFn(apiUrl, {
           method: 'GET',
           headers: {
             'Authorization': authHeader,
@@ -121,10 +139,11 @@ app.get('/api/jira/issue/:key', async (req, res) => {
             isMocked: false
           });
         } else {
-          console.warn(`Jira API returned status ${response.status}. Falling back to simulation mode.`);
+          console.warn(`Jira API returned status ${response.status} for ${cleanKey}. Falling back to simulation mode.`);
         }
       } catch (err: any) {
-        console.error(`Failed to fetch from real Jira: ${err.message}. Falling back to simulation.`);
+        const errMsg = err && typeof err === 'object' ? (err.message || String(err)) : String(err);
+        console.error(`Failed to fetch from real Jira: ${errMsg}. Falling back to simulation.`);
       }
     }
 
@@ -156,8 +175,14 @@ app.get('/api/jira/issue/:key', async (req, res) => {
       isMocked: true
     });
   } catch (error: any) {
-    console.error('Server Jira fetch Exception:', error);
-    res.status(500).json({ error: 'Internal Server Error', message: error.message });
+    const errorMsg = error && typeof error === 'object' ? (error.message || String(error)) : String(error);
+    const errorStack = error && typeof error === 'object' ? error.stack : undefined;
+    console.error('Server Jira fetch Exception:', errorMsg);
+    res.status(500).json({ 
+      error: 'Internal Server Error', 
+      message: errorMsg,
+      stack: process.env.NODE_ENV !== 'production' ? errorStack : undefined
+    });
   }
 });
 
