@@ -43,6 +43,16 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
 
     if (lLower === jLower) return true;
     
+    // Special stages mapping: Canceled in Jira = Churned in RTP
+    if (lLower === 'churned' && (jLower === 'canceled' || jLower === 'cancelled')) {
+      return true;
+    }
+
+    // On hold + anything = On hold in RTP
+    if (lLower === 'on hold' && jLower.includes('on hold')) {
+      return true;
+    }
+
     // Initial/Kick-off mapping
     if ((lLower === 'initial' || lLower === 'kick-off' || lLower === 'requirements') && 
         (jLower === 'to do' || jLower === 'backlog' || jLower === 'open' || jLower === 'new')) {
@@ -62,7 +72,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     }
     
     // Hold mapping
-    if (lLower === 'on hold' && (jLower === 'on hold' || jLower === 'paused' || jLower === 'deferred' || jLower === 'blocked')) {
+    if (lLower === 'on hold' && (jLower === 'paused' || jLower === 'deferred' || jLower === 'blocked')) {
       return true;
     }
     
@@ -89,7 +99,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
 
     if (jLower === 'to do' || jLower === 'backlog' || jLower === 'open' || jLower === 'new') return 'Initial';
     if (jLower === 'done' || jLower === 'completed' || jLower === 'resolved' || jLower === 'closed') return 'Done';
-    if (jLower === 'on hold' || jLower === 'paused' || jLower === 'deferred') return 'On Hold';
+    if (jLower === 'canceled' || jLower === 'cancelled') return 'Churned';
+    if (jLower.includes('on hold') || jLower === 'paused' || jLower === 'deferred') return 'On Hold';
     return currentStage;
   };
 
@@ -743,7 +754,15 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           }
           history = [...history, newHistoryItem];
 
-          return { ...p, [field]: value, stageStartDate: now, history };
+          return { 
+            ...p, 
+            [field]: value, 
+            stageStartDate: now, 
+            history,
+            isCompleted: value === 'Done',
+            isChurned: value === 'Churned',
+            isOnHold: value === 'On Hold'
+          };
         }
         return { ...p, [field]: value };
       }
