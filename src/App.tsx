@@ -882,6 +882,7 @@ export default function App() {
                               onWeekChange={setSelectedWeekIndex}
                               isManager={isManager}
                               currentMemberId={currentUserMember?.id}
+                              backupPlans={backupPlans}
                             />
                           </div>
                         </motion.div>

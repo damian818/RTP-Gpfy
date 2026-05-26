@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Project, TeamMember, BackupPlan, BackupCoverage, UserSettings } from '../types';
-import { Plus, Trash2, Calendar, ShieldAlert, CheckCircle2, Loader2, Send, Edit, MessageSquare, Save, Sparkles, List, Layout } from 'lucide-react';
+import { Plus, Trash2, Calendar, ShieldAlert, CheckCircle2, Loader2, Send, Edit, MessageSquare, Save, Sparkles, List, Layout, Copy } from 'lucide-react';
 import { differenceInDays, format, isWithinInterval, parseISO, eachDayOfInterval, addMonths, subMonths, startOfMonth, endOfMonth, isSameMonth } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
 import { motion } from 'motion/react';
@@ -138,12 +138,23 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
      setShowNewPlanModal(true);
   };
 
+  const handleDuplicatePlan = (plan: BackupPlan) => {
+     setEditingPlanId(null);
+     setNewPlanStartDate('');
+     setNewPlanEndDate('');
+     setNewPlanCoverages(plan.coverages.map(c => ({
+       ...c,
+       id: uuidv4()
+     })));
+     setOutOfOfficeId(plan.outOfOfficeMemberId || '');
+     setShowNewPlanModal(true);
+  };
+
   const generateMessagePreview = (plan: BackupPlan) => {
     const outOfOfficeMember = teamMembers.find(t => t.id === plan.outOfOfficeMemberId);
-    const authorName = currentUser?.name || 'A team member';
-    const oooName = outOfOfficeMember?.name || authorName;
+    const oooTag = outOfOfficeMember?.gChatUserId ? `<users/${outOfOfficeMember.gChatUserId}>` : (outOfOfficeMember?.name || currentUser?.name || 'A team member');
 
-    let messageLines = `⛱️ *Backup Coverage Plan for ${oooName}*\n`;
+    let messageLines = `⛱️ *Backup Coverage Plan for ${oooTag}*\n`;
     messageLines += `📅 *Dates:* ${plan.startDate} to ${plan.endDate}\n\n`;
     messageLines += `*Covered Projects:*\n`;
     
@@ -151,11 +162,19 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
       const p = projects.find(x => x.id === cov.projectId);
       const pm = teamMembers.find(x => x.id === cov.backupPmId);
       const fa = teamMembers.find(x => x.id === cov.backupFaId);
+      
+      const pmTag = pm?.gChatUserId ? `<users/${pm.gChatUserId}>` : (pm?.name);
+      const faTag = fa?.gChatUserId ? `<users/${fa.gChatUserId}>` : (fa?.name);
+
       messageLines += `• *${p?.name || 'Unknown Project'}*\n`;
-      if (pm) messageLines += `   - *PM:* ${pm.name}\n`;
-      if (fa) messageLines += `   - *FA:* ${fa.name}\n`;
+      if (pmTag) messageLines += `   - *PM:* ${pmTag}\n`;
+      if (faTag) messageLines += `   - *FA:* ${faTag}\n`;
       if (cov.actionRequired) messageLines += `   - *Notes:* ${cov.actionRequired}\n`;
     }
+    
+    // Add link to app
+    messageLines += `\n🔗 <${window.location.origin}|View Backup Plans in Resource Manager>`;
+    
     return messageLines;
   };
 
@@ -212,7 +231,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
   const handleSendNotification = async () => {
     setIsSendingNotification(true);
     if (userSettings.gChatWebhookUrl || userSettings.nudgeWebhookUrl) {
-      const webhookUrls = [userSettings.gChatWebhookUrl, userSettings.nudgeWebhookUrl].filter(Boolean);
+      const webhookUrls = Array.from(new Set([userSettings.gChatWebhookUrl, userSettings.nudgeWebhookUrl].filter(Boolean)));
       for (const url of webhookUrls) {
         if (!url) continue;
         try {
@@ -437,6 +456,9 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                     {isActive && <span className="px-2 py-0.5 mr-2 text-[10px] font-bold uppercase tracking-wider bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400 rounded-full">Active</span>}
                     <button onClick={() => handleReviewNotification(plan)} className="text-slate-400 hover:text-cyan-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Notify Team">
                       <MessageSquare size={14} className="m-1" />
+                    </button>
+                    <button onClick={() => handleDuplicatePlan(plan)} className="text-slate-400 hover:text-emerald-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Duplicate Plan">
+                      <Copy size={14} className="m-1" />
                     </button>
                     <button onClick={() => handleEditPlan(plan)} className="text-slate-400 hover:text-blue-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Edit Plan">
                       <Edit size={14} className="m-1" />

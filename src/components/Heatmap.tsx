@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Project, TeamMemberForecast, TeamMember } from '../types';
-import { ChevronDown, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Project, TeamMemberForecast, TeamMember, BackupPlan } from '../types';
+import { ChevronDown, ChevronRight, ChevronLeft, Umbrella } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { addWeeks, isWithinInterval, parseISO, startOfDay, endOfDay, isSameDay, startOfWeek, endOfWeek, areIntervalsOverlapping } from 'date-fns';
 
 interface HeatmapProps {
   forecasts: TeamMemberForecast[];
@@ -12,9 +13,10 @@ interface HeatmapProps {
   onWeekChange: (index: number) => void;
   isManager?: boolean;
   currentMemberId?: string;
+  backupPlans?: BackupPlan[];
 }
 
-export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, selectedWeekIndex, onWeekChange, isManager = false, currentMemberId }: HeatmapProps) {
+export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, selectedWeekIndex, onWeekChange, isManager = false, currentMemberId, backupPlans = [] }: HeatmapProps) {
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
   const toggleRow = (id: string) => {
@@ -65,19 +67,46 @@ export function Heatmap({ forecasts, maxCapacity, onUpdateProject, teamMembers, 
             {forecasts.map(member => {
               const weekHours = selectedWeekIndex === 0 ? member.currentTotalHours : (member.aggregatedForecast[selectedWeekIndex]?.hours ?? 0);
               const isOver = weekHours > maxCapacity;
+              const currentWeekDate = addWeeks(new Date(), selectedWeekIndex);
+              
+              const activeBackupPlan = backupPlans.find(plan => {
+                if (plan.outOfOfficeMemberId !== member.id && !(plan.createdBy === member.id && !plan.outOfOfficeMemberId)) return false;
+                if (!plan.startDate || !plan.endDate) return false;
+                const planStart = startOfDay(parseISO(plan.startDate));
+                const planEnd = endOfDay(parseISO(plan.endDate));
+                const weekStart = startOfWeek(currentWeekDate, { weekStartsOn: 1 });
+                const weekEnd = endOfWeek(currentWeekDate, { weekStartsOn: 1 });
+                
+                return areIntervalsOverlapping(
+                  { start: planStart, end: planEnd },
+                  { start: weekStart, end: weekEnd }
+                );
+              });
+
               return (
                 <React.Fragment key={member.id}>
                   {/* Parent Row */}
                   <tr 
-                    className={cn("hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer", expandedRows.has(member.id) && "bg-cyan-50 dark:bg-cyan-900/10")}
+                    className={cn(
+                      "hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer relative", 
+                      expandedRows.has(member.id) && "bg-cyan-50 dark:bg-cyan-900/10",
+                      activeBackupPlan && "bg-amber-50/50 dark:bg-amber-900/10"
+                    )}
                     onClick={() => toggleRow(member.id)}
                   >
-                    <td className="p-3 text-slate-500 text-center">
+                    <td className="p-3 text-slate-500 text-center relative z-10">
                       {expandedRows.has(member.id) ? <ChevronDown size={14} className="mx-auto" /> : <ChevronRight size={14} className="mx-auto" />}
                     </td>
-                    <td className="p-3">
+                    <td className="p-3 relative z-10">
                       <div className="flex flex-col">
-                        <span className="font-semibold text-slate-900 dark:text-slate-100">{member.name}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">{member.name}</span>
+                          {activeBackupPlan && (
+                            <div className="flex items-center justify-center p-1 bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 rounded-full" title="Active Backup Plan">
+                              <Umbrella size={12} strokeWidth={3} />
+                            </div>
+                          )}
+                        </div>
                         <div className="flex gap-1 mt-0.5">
                           {member.roles.map(role => (
                             <span key={role} className={cn(
