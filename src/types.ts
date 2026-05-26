@@ -143,6 +143,7 @@ export interface BackupPlan {
   startDate: string;
   endDate: string;
   createdBy: string;
+  outOfOfficeMemberId?: string;
   coverages: BackupCoverage[];
 }
 

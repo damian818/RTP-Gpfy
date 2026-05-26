@@ -26,6 +26,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
   const [newPlanEndDate, setNewPlanEndDate] = useState('');
   const [newPlanCoverages, setNewPlanCoverages] = useState<BackupCoverage[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [outOfOfficeId, setOutOfOfficeId] = useState<string>('');
   
   const currentUser = teamMembers.find(t => t.email === currentUserEmail) || teamMembers[0];
 
@@ -39,6 +40,31 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
     setPlans(newPlans);
     onUpdatePlans(newPlans);
     setIsSaving(false);
+  };
+
+  const handleSelectOOO = (memberId: string) => {
+    setOutOfOfficeId(memberId);
+    if (!memberId) return;
+
+    const memberProjects = projects.filter(p => 
+      (p.pmId === memberId || p.faId === memberId) && 
+      p.stage !== 'Done' && p.stage !== 'Churned' && 
+      p.stage !== 'On Hold' &&
+      p.isCompleted !== true && 
+      p.isChurned !== true
+    );
+
+    setNewPlanCoverages(prev => {
+      const existingIds = new Set(prev.map(c => c.projectId));
+      const newCoverages = memberProjects
+        .filter(p => !existingIds.has(p.id))
+        .map(p => ({
+          id: uuidv4(),
+          projectId: p.id,
+          actionRequired: ''
+        }));
+      return [...prev, ...newCoverages];
+    });
   };
 
   const handleAddCoverage = () => {
@@ -73,6 +99,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
       startDate: newPlanStartDate,
       endDate: newPlanEndDate,
       createdBy: currentUser?.id || '',
+      outOfOfficeMemberId: outOfOfficeId,
       coverages: newPlanCoverages
     };
 
@@ -115,6 +142,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
     setNewPlanCoverages([]);
     setNewPlanStartDate('');
     setNewPlanEndDate('');
+    setOutOfOfficeId('');
   };
 
   const handleDeletePlan = async (id: string) => {
@@ -158,7 +186,9 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
           </div>
         ) : (
           plans.sort((a,b) => b.startDate.localeCompare(a.startDate)).map(plan => {
+            const outOfOfficeMember = teamMembers.find(t => t.id === plan.outOfOfficeMemberId);
             const author = teamMembers.find(t => t.id === plan.createdBy);
+            const titleName = outOfOfficeMember?.name || author?.name || 'Unknown';
             const today = new Date();
             const isActive = isWithinInterval(today, { 
               start: parseISO(plan.startDate), 
@@ -181,7 +211,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                       <Calendar size={20} />
                     </div>
                     <div>
-                      <h3 className="font-bold text-slate-800 dark:text-slate-100 line-clamp-1">{author?.name || 'Unknown'}'s Coverage</h3>
+                      <h3 className="font-bold text-slate-800 dark:text-slate-100 line-clamp-1">{titleName}'s Coverage</h3>
                       <p className="text-xs text-slate-500">{format(parseISO(plan.startDate), 'MMM d, yyyy')} - {format(parseISO(plan.endDate), 'MMM d, yyyy')}</p>
                     </div>
                   </div>
@@ -242,6 +272,20 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
             </div>
             
             <div className="p-6 overflow-y-auto flex-1 space-y-6">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">Who is out of office?</label>
+                <select 
+                  value={outOfOfficeId}
+                  onChange={e => handleSelectOOO(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-cyan-500"
+                >
+                  <option value="">-- Select Member --</option>
+                  {teamMembers.map(t => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+              </div>
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">Start Date</label>
