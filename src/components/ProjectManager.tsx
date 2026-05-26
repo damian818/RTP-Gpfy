@@ -190,7 +190,12 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           }));
         }
       } else {
-        setError(`Failed to push to Jira Issue "${jiraKey}"`);
+        try {
+           const errData = await res.json();
+           setError(`Failed to push to Jira Issue "${jiraKey}": ${errData.message || res.statusText}`);
+        } catch {
+           setError(`Failed to push to Jira Issue "${jiraKey}" (Status: ${res.status})`);
+        }
       }
     } catch (err: any) {
       setError(`Failed to process reverse sync: ${err.message}`);

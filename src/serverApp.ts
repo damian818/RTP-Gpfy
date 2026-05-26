@@ -300,82 +300,94 @@ app.post('/api/jira/issue/:key', async (req, res) => {
     const jiraUser = process.env.JIRA_USER_EMAIL;
     const jiraToken = process.env.JIRA_API_TOKEN;
 
-    // Try actual external request if credentials are set
-    let isExternalSuccess = false;
-    if (jiraUrl && jiraUser && jiraToken) {
-      try {
-        console.log(`Jira credentials found. Attempting real JIRA update for ${cleanKey}...`);
-        const domain = jiraUrl.replace(/^https?:\/\//i, '').split('/')[0];
-        const authHeader = 'Basic ' + Buffer.from(`${jiraUser}:${jiraToken}`).toString('base64');
+        let isExternalSuccess = false;
+        let externalError: any = null;
 
-        const overrideRisk = req.query.riskO ? String(req.query.riskO) : '';
-        const overrideSize = req.query.sizeO ? String(req.query.sizeO) : '';
+        if (jiraUrl && jiraUser && jiraToken) {
+          try {
+            console.log(`Jira credentials found. Attempting real JIRA update for ${cleanKey}...`);
+            const domain = jiraUrl.replace(/^https?:\/\//i, '').split('/')[0];
+            const authHeader = 'Basic ' + Buffer.from(`${jiraUser}:${jiraToken}`).toString('base64');
 
-        const putData: any = { fields: {} };
-        // Map RTP fields to Jira fields or description logs
-        if (field === 'status' || field === 'stage') {
-          // Status in Jira is usually transition-based, update description as fall-through track
-          putData.fields.description = `[RTP Align] Project stage synchronized to: ${value}`;
-        } else if (field === 'projectManager') {
-          putData.fields.assignee = { name: value };
-        } else if (field === 'risk' || field === 'riskLevel') {
-          if (overrideRisk && overrideRisk.startsWith('customfield_')) {
-            putData.fields[overrideRisk] = { value: value };
-          } else {
-            putData.fields.priority = { name: value };
-          }
-        } else if (field === 'marketSegment' || field === 'clientSize') {
-          if (overrideSize && overrideSize.startsWith('customfield_')) {
-            putData.fields[overrideSize] = { value: value };
-          } else {
-            putData.fields.description = `[RTP Align] Client Size/Segment aligned to: ${value}`;
-          }
-        } else {
-          putData.fields[field] = value;
-        }
+            const overrideRisk = req.query.riskO ? String(req.query.riskO) : '';
+            const overrideSize = req.query.sizeO ? String(req.query.sizeO) : '';
 
-        const requestBody = JSON.stringify(putData);
-
-        const responseData = await new Promise<any>((resolve, reject) => {
-          const options = {
-            hostname: domain,
-            path: `/rest/api/3/issue/${cleanKey}`,
-            method: 'PUT',
-            headers: {
-              'Authorization': authHeader,
-              'Accept': 'application/json',
-              'Content-Type': 'application/json',
-              'User-Agent': 'node.js/resource-tracker-program',
-              'Content-Length': Buffer.byteLength(requestBody)
+            const putData: any = { fields: {} };
+            // Map RTP fields to Jira fields or description logs
+            if (field === 'status' || field === 'stage') {
+              // Status in Jira is usually transition-based, update description as fall-through track
+              putData.fields.description = `[RTP Align] Project stage synchronized to: ${value}`;
+            } else if (field === 'projectManager') {
+              // For Jira Cloud API v3, it requires accountId instead of name/userName.
+              // We pass it to accountId, which means the 'jiraName' field in team members must contain the Atlassian accountId.
+              putData.fields.assignee = { accountId: value };
+            } else if (field === 'risk' || field === 'riskLevel') {
+              if (overrideRisk && overrideRisk.startsWith('customfield_')) {
+                putData.fields[overrideRisk] = { value: value };
+              } else {
+                putData.fields.priority = { name: value };
+              }
+            } else if (field === 'marketSegment' || field === 'clientSize') {
+              if (overrideSize && overrideSize.startsWith('customfield_')) {
+                putData.fields[overrideSize] = { value: value };
+              } else {
+                putData.fields.description = `[RTP Align] Client Size/Segment aligned to: ${value}`;
+              }
+            } else if (field === 'functionalAnalyst') {
+              // We don't know the exact custom field for FA, usually we'd pass it in if configured, but let's append to description or generic
+              putData.fields.description = `[RTP Align] Functional Analyst synchronized to: ${value}`;
+            } else {
+              putData.fields[field] = value;
             }
-          };
 
-          const req = https.request(options, (res) => {
-            let body = '';
-            res.on('data', (chunk) => { body += chunk; });
-            res.on('end', () => {
-              resolve({
-                statusCode: res.statusCode || 204,
-                body
+            const requestBody = JSON.stringify(putData);
+
+            const responseData = await new Promise<any>((resolve, reject) => {
+              const options = {
+                hostname: domain,
+                path: `/rest/api/3/issue/${cleanKey}`,
+                method: 'PUT',
+                headers: {
+                  'Authorization': authHeader,
+                  'Accept': 'application/json',
+                  'Content-Type': 'application/json',
+                  'User-Agent': 'node.js/resource-tracker-program',
+                  'Content-Length': Buffer.byteLength(requestBody)
+                }
+              };
+
+              const req = https.request(options, (res) => {
+                let body = '';
+                res.on('data', (chunk) => { body += chunk; });
+                res.on('end', () => {
+                  resolve({
+                    statusCode: res.statusCode || 204,
+                    body
+                  });
+                });
               });
+
+              req.on('error', (err) => { reject(err); });
+              req.write(requestBody);
+              req.end();
             });
-          });
 
-          req.on('error', (err) => { reject(err); });
-          req.write(requestBody);
-          req.end();
-        });
-
-        console.log(`JIRA API PUT response status code: ${responseData.statusCode}`);
-        if (responseData.statusCode === 204 || responseData.statusCode === 200) {
-           isExternalSuccess = true;
+            console.log(`JIRA API PUT response status code: ${responseData.statusCode}`);
+            if (responseData.statusCode === 204 || responseData.statusCode === 200) {
+               isExternalSuccess = true;
+               return res.json({ message: `Successfully pushed update to Jira Issue ${cleanKey}.`, ...putData });
+            } else {
+               console.error('External JIRA write failed:', responseData.body);
+               externalError = responseData.body;
+               return res.status(responseData.statusCode).json({ error: 'Jira API Error', message: `Jira returned status ${responseData.statusCode}: ${responseData.body}` });
+            }
+          } catch (err: any) {
+            console.error('External JIRA write failed:', err.message);
+            return res.status(500).json({ error: 'Internal Server Error', message: err.message });
+          }
         }
-      } catch (err: any) {
-        console.error('External JIRA write failed:', err.message);
-      }
-    }
 
-    if (!isExternalSuccess) {
+        if (!isExternalSuccess && !jiraUrl) {
       console.log(`Applying simulated update to mock sandbox for ${cleanKey}`);
       // Fallback to local sandbox mock update
       if (!mockJiraDb[cleanKey]) {

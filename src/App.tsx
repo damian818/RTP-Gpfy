@@ -4,6 +4,7 @@ import { exportToCSV, cn } from './lib/utils';
 import { getExpectedDuration } from './lib/domain';
 import { Heatmap } from './components/Heatmap';
 import { ForecastChart } from './components/ForecastChart';
+import { ToggleSwitch } from './components/ToggleSwitch';
 import { ProjectManager } from './components/ProjectManager';
 import { MatrixManager } from './components/MatrixManager';
 import { TeamManager } from './components/TeamManager';
@@ -676,10 +677,7 @@ export default function App() {
           <div className="flex items-center gap-4">
             <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm ml-auto">
               <span className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-widest flex items-center gap-1.5"><Settings2 size={14}/> Sandbox Mode</span>
-              <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
-                <input type="checkbox" checked={sandboxMode} onChange={() => setSandboxMode(!sandboxMode)} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: sandboxMode ? '0%' : '50%' }}/>
-                <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
-              </div>
+              <ToggleSwitch checked={sandboxMode} onChange={setSandboxMode} />
             </label>
           </div>
         </div>
@@ -987,16 +985,8 @@ export default function App() {
                        <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Default View: Active Projects</label>
                        <p className="text-xs text-slate-500 mb-2">When enabled, churned, completed, and on-hold projects are hidden by default.</p>
                        <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 w-max px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
-                        <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
-                          <input type="checkbox" checked={userSettings.defaultActiveOnly} onChange={e => {
-                            const newValue = e.target.checked;
-                            const newSettings = { ...userSettings, defaultActiveOnly: newValue };
-                            setUserSettings(newSettings);
-                            setIncludeInactive(!newValue);
-                          }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: userSettings.defaultActiveOnly ? '0%' : '50%' }}/>
-                          <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
-                        </div>
-                        <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{userSettings.defaultActiveOnly ? 'Strict' : 'Show All'}</span>
+                        <ToggleSwitch checked={userSettings.defaultActiveOnly || false} onChange={val => { const newSettings = { ...userSettings, defaultActiveOnly: val }; setUserSettings(newSettings); setIncludeInactive(!val); }} />
+                         <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{userSettings.defaultActiveOnly ? 'Strict' : 'Show All'}</span>
                       </label>
                     </div>
 
@@ -1004,16 +994,8 @@ export default function App() {
                        <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Default View: My Projects Only</label>
                        <p className="text-xs text-slate-500 mb-2">Filter the dashboard to only show your assigned projects upon login.</p>
                        <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 w-max px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
-                        <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
-                          <input type="checkbox" checked={userSettings.defaultMyProjectsOnly} onChange={e => {
-                            const newValue = e.target.checked;
-                            const newSettings = { ...userSettings, defaultMyProjectsOnly: newValue };
-                            setUserSettings(newSettings);
-                            setFilterMyProjects(newValue);
-                          }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: userSettings.defaultMyProjectsOnly ? '0%' : '50%' }}/>
-                          <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
-                        </div>
-                        <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{userSettings.defaultMyProjectsOnly ? 'Personalized' : 'Global View'}</span>
+                        <ToggleSwitch checked={userSettings.defaultMyProjectsOnly || false} onChange={val => { const newSettings = { ...userSettings, defaultMyProjectsOnly: val }; setUserSettings(newSettings); setFilterMyProjects(val); }} />
+                         <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{userSettings.defaultMyProjectsOnly ? 'Personalized' : 'Global View'}</span>
                       </label>
                     </div>
                   </div>
@@ -1050,15 +1032,7 @@ export default function App() {
                         <label className="text-sm font-bold text-slate-700 dark:text-slate-300">Sandbox Mode</label>
                         <p className="text-xs text-slate-500 mb-2">Enable drag-and-drop & drop-down overriding of project stages natively in the dashboard heatmap to simulate resource changes in real time.</p>
                         <label className="flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 w-max px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
-                          <div className="relative inline-block w-8 mr-1 align-middle select-none transition duration-200 ease-in">
-                            <input type="checkbox" checked={sandboxMode} onChange={() => {
-                              const val = !sandboxMode;
-                              setSandboxMode(val);
-                              const newSettings = { ...userSettings, sandboxMode: val };
-                              setUserSettings(newSettings);
-                            }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: sandboxMode ? '0%' : '50%' }}/>
-                            <div className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer border-none"></div>
-                          </div>
+                          <ToggleSwitch checked={sandboxMode} onChange={val => { setSandboxMode(val); const newSettings = { ...userSettings, sandboxMode: val }; setUserSettings(newSettings); }} />
                           <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{sandboxMode ? 'Enabled' : 'Disabled'}</span>
                         </label>
                       </div>
@@ -1181,10 +1155,9 @@ export default function App() {
                                 <p className="text-[10px] text-slate-500">Automatically connect and pull updates from configured Jira issues when launching the app.</p>
                               </div>
                               <div className="relative inline-block w-8 h-4">
-                                <input type="checkbox" checked={userSettings.jiraAutoSyncOnLoad || false} onChange={e => {
-                                  setUserSettings({ ...userSettings, jiraAutoSyncOnLoad: e.target.checked });
-                                }} className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 appearance-none cursor-pointer checked:border-cyan-500 checked:bg-cyan-500 checked:right-0 transition-all duration-200" style={{ right: userSettings.jiraAutoSyncOnLoad ? '0%' : '50%' }}/>
-                                <label className="toggle-label block overflow-hidden h-4 rounded-full bg-slate-200 dark:bg-slate-800 cursor-pointer"></label>
+                                <ToggleSwitch checked={userSettings.jiraAutoSyncOnLoad || false} onChange={val => {
+                                  setUserSettings({ ...userSettings, jiraAutoSyncOnLoad: val });
+                                }} />
                               </div>
                             </div>
                           </div>
