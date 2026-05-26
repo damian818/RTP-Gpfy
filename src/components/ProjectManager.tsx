@@ -147,6 +147,36 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     }
   };
 
+  const handlePushToJira = async (projectId: string, jiraKey: string, field: string, value: string) => {
+    setIsSyncingJira(projectId);
+    try {
+      const res = await fetch(`/api/jira/issue/${encodeURIComponent(jiraKey.trim())}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ field, value })
+      });
+      if (res.ok) {
+        // Refresh Jira sync details after pushing
+        const getRes = await fetch(`/api/jira/issue/${encodeURIComponent(jiraKey.trim())}`);
+        if (getRes.ok) {
+          const syncDetails = await getRes.json();
+          setLocalProjects(prev => prev.map(proj => {
+            if (proj.id === projectId) {
+              return { ...proj, jiraSyncDetails: syncDetails };
+            }
+            return proj;
+          }));
+        }
+      } else {
+        setError(`Failed to push to Jira Issue "${jiraKey}"`);
+      }
+    } catch (err: any) {
+      setError(`Failed to process reverse sync: ${err.message}`);
+    } finally {
+      setIsSyncingJira(null);
+    }
+  };
+
   const handleBulkSyncAll = async () => {
     const projectsToSync = localProjects.filter(p => !!p.jiraKey);
     if (projectsToSync.length === 0) return;
@@ -180,7 +210,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   };
 
   const discrepancies = useMemo(() => {
-    const list: { id: string; project: Project; field: string; local: string; jira: string; action: () => void }[] = [];
+    const list: { id: string; project: Project; field: string; local: string; jira: string; pullAction: () => void; pushAction: () => void }[] = [];
     localProjects.forEach(p => {
       if (p.jiraKey && p.jiraSyncDetails) {
         // Stage mismatch
@@ -192,7 +222,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             field: 'Project Stage',
             local: p.stage,
             jira: p.jiraSyncDetails.status,
-            action: () => handleUpdate(p.id, 'stage', resolveStage(p.jiraSyncDetails!.status, p.stage) as any)
+            pullAction: () => handleUpdate(p.id, 'stage', resolveStage(p.jiraSyncDetails!.status, p.stage) as any),
+            pushAction: () => handlePushToJira(p.id, p.jiraKey!, 'stage', p.stage)
           });
         }
         // PM Assignee mismatch
@@ -213,7 +244,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
               field: 'Owner (PM)',
               local: pmName,
               jira: jiraPm,
-              action: () => handleUpdate(p.id, 'pmId', matchedMember.id)
+              pullAction: () => handleUpdate(p.id, 'pmId', matchedMember.id),
+              pushAction: () => handlePushToJira(p.id, p.jiraKey!, 'projectManager', pmJiraName)
             });
           }
         }
@@ -236,14 +268,15 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
               field: 'Functional Analyst (FA)',
               local: faName,
               jira: jiraFa,
-              action: () => handleUpdate(p.id, 'faId', matchedMember.id)
+              pullAction: () => handleUpdate(p.id, 'faId', matchedMember.id),
+              pushAction: () => handlePushToJira(p.id, p.jiraKey!, 'functionalAnalyst', faJiraName)
             });
           }
         }
 
         // Risk Mismatch
         const localRisk = p.riskLevel || 'Low';
-        const jiraPriority = p.jiraSyncDetails.priority || 'Medium';
+        const jiraRiskSource = p.jiraSyncDetails.risk ? p.jiraSyncDetails.risk : (p.jiraSyncDetails.priority || 'Medium');
         
         const mappedJiraRisk = (priority: string): 'Low' | 'Medium' | 'High' => {
           const pLower = (priority || '').toLowerCase().trim();
@@ -256,7 +289,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
           return 'Medium';
         };
 
-        const expectedRisk = mappedJiraRisk(jiraPriority);
+        const expectedRisk = mappedJiraRisk(jiraRiskSource);
         const isRiskAligned = localRisk === expectedRisk;
         if (!isRiskAligned) {
           list.push({
@@ -264,8 +297,44 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
             project: p,
             field: 'Risk Level',
             local: localRisk,
-            jira: jiraPriority,
-            action: () => handleUpdate(p.id, 'riskLevel', expectedRisk as any)
+            jira: expectedRisk + ` (from ${jiraRiskSource})`,
+            pullAction: () => handleUpdate(p.id, 'riskLevel', expectedRisk as any),
+            pushAction: () => handlePushToJira(p.id, p.jiraKey!, 'riskLevel', localRisk)
+          });
+        }
+        
+        // Client Size (Market Segment) Mismatch
+        const localSize = p.clientSize;
+        const jiraSegment = p.jiraSyncDetails.marketSegment || 'Mid-Market';
+        const mappedSegment = jiraSegment.toLowerCase().includes('enterprise') ? 'Enterprise' : 'Mid-Market';
+        const isSizeAligned = localSize === mappedSegment;
+        
+        if (!isSizeAligned) {
+          list.push({
+            id: `${p.id}-size`,
+            project: p,
+            field: 'Client Size',
+            local: localSize,
+            jira: mappedSegment + ` (from ${jiraSegment})`,
+            pullAction: () => handleUpdate(p.id, 'clientSize', mappedSegment as any),
+            pushAction: () => handlePushToJira(p.id, p.jiraKey!, 'marketSegment', localSize)
+          });
+        }
+
+        // Project Start Date
+        const localStart = p.projectStartDate;
+        const jiraCreated = p.jiraSyncDetails.created ? p.jiraSyncDetails.created.substring(0, 10) : '';
+        const isStartAligned = !jiraCreated || localStart === jiraCreated;
+
+        if (!isStartAligned && jiraCreated) {
+          list.push({
+            id: `${p.id}-startdate`,
+            project: p,
+            field: 'Project Start Date',
+            local: localStart || 'None',
+            jira: jiraCreated,
+            pullAction: () => handleUpdate(p.id, 'projectStartDate', jiraCreated),
+            pushAction: () => handlePushToJira(p.id, p.jiraKey!, 'created', localStart)
           });
         }
       }
@@ -2341,10 +2410,10 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                       );
                                     })()}
 
-                                    {/* RISK/PRIORITY ALIGNMENT */}
+                                    {/* RISK ALIGNMENT */}
                                     {(() => {
                                       const localRisk = p.riskLevel || 'Low';
-                                      const jiraPriority = p.jiraSyncDetails?.priority || 'Medium';
+                                      const jiraRiskSource = p.jiraSyncDetails?.risk ? p.jiraSyncDetails.risk : (p.jiraSyncDetails?.priority || 'Medium');
                                       
                                       const mappedJiraRisk = (priority: string): 'Low' | 'Medium' | 'High' => {
                                         const pLower = (priority || '').toLowerCase().trim();
@@ -2357,11 +2426,11 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                         return 'Medium';
                                       };
 
-                                      const expectedRisk = mappedJiraRisk(jiraPriority);
+                                      const expectedRisk = mappedJiraRisk(jiraRiskSource);
                                       const isAligned = localRisk === expectedRisk;
                                       
                                       return (
-                                        <div className="flex items-center justify-between pb-1">
+                                        <div className="flex items-center justify-between border-b border-slate-50 dark:border-slate-800 pb-1.5">
                                           <span className="text-slate-500">Risk Level</span>
                                           <div className="flex items-center gap-4">
                                             <span className="font-bold text-slate-800 dark:text-slate-200 px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded">{localRisk}</span>
@@ -2370,7 +2439,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                               "font-bold px-1.5 py-0.5 rounded",
                                               isAligned ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400" : "bg-rose-50 text-rose-600 dark:bg-rose-950/20 dark:text-rose-400"
                                             )}>
-                                              {jiraPriority} (Jira)
+                                              {expectedRisk} (Jira)
                                             </span>
                                             {!isAligned && (
                                               <button 
@@ -2378,6 +2447,69 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                                 className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
                                               >
                                                 Adopt Risk
+                                              </button>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
+
+                                    {/* SIZE / MARKET SEGMENT */}
+                                    {(() => {
+                                      const localSize = p.clientSize;
+                                      const jiraSegment = p.jiraSyncDetails?.marketSegment || 'Mid-Market';
+                                      const mappedSegment = jiraSegment.toLowerCase().includes('enterprise') ? 'Enterprise' : 'Mid-Market';
+                                      const isAligned = localSize === mappedSegment;
+                                      
+                                      return (
+                                        <div className="flex items-center justify-between border-b border-slate-50 dark:border-slate-800 pb-1.5 pt-1.5">
+                                          <span className="text-slate-500">Client Size</span>
+                                          <div className="flex items-center gap-4">
+                                            <span className="font-bold text-slate-800 dark:text-slate-200 px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded">{localSize}</span>
+                                            <ArrowRight size={10} className="text-slate-300" />
+                                            <span className={cn(
+                                              "font-bold px-1.5 py-0.5 rounded",
+                                              isAligned ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400" : "bg-rose-50 text-rose-600 dark:bg-rose-950/20 dark:text-rose-400"
+                                            )}>
+                                              {mappedSegment} (Jira)
+                                            </span>
+                                            {!isAligned && (
+                                              <button 
+                                                onClick={() => handleUpdate(p.id, 'clientSize', mappedSegment as any)}
+                                                className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
+                                              >
+                                                Adopt Size
+                                              </button>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
+
+                                    {/* START DATE ALIGNMENT */}
+                                    {(() => {
+                                      const localStart = p.projectStartDate;
+                                      const jiraCreated = p.jiraSyncDetails?.created ? p.jiraSyncDetails.created.substring(0, 10) : '';
+                                      const isAligned = !jiraCreated || localStart === jiraCreated;
+                                      
+                                      return (
+                                        <div className="flex items-center justify-between pb-1 pt-1.5">
+                                          <span className="text-slate-500">Project Start Date</span>
+                                          <div className="flex items-center gap-4">
+                                            <span className="font-bold text-slate-800 dark:text-slate-200 px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded">{localStart || 'None'}</span>
+                                            <ArrowRight size={10} className="text-slate-300" />
+                                            <span className={cn(
+                                              "font-bold px-1.5 py-0.5 rounded",
+                                              isAligned ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400" : "bg-rose-50 text-rose-600 dark:bg-rose-950/20 dark:text-rose-400"
+                                            )}>
+                                              {jiraCreated || 'No Date'} (Jira)
+                                            </span>
+                                            {!isAligned && jiraCreated && (
+                                              <button 
+                                                onClick={() => handleUpdate(p.id, 'projectStartDate', jiraCreated)}
+                                                className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer"
+                                              >
+                                                Adopt Date
                                               </button>
                                             )}
                                           </div>
@@ -2597,12 +2729,21 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                 </span>
                               </td>
                               <td className="p-3 text-right">
-                                <button
-                                  onClick={() => disp.action()}
-                                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-[10px] px-2.5 py-1 rounded-lg transition-transform active:scale-95 shadow-sm cursor-pointer"
-                                >
-                                  Adopt Jira Value
-                                </button>
+                                <div className="flex gap-2 justify-end">
+                                  <button
+                                    onClick={() => disp.pushAction()}
+                                    disabled={isSyncingJira === disp.project.id}
+                                    className="bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-[10px] px-2.5 py-1 rounded-lg transition-transform active:scale-95 shadow-sm cursor-pointer disabled:opacity-50"
+                                  >
+                                    Push to Jira
+                                  </button>
+                                  <button
+                                    onClick={() => disp.pullAction()}
+                                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-[10px] px-2.5 py-1 rounded-lg transition-transform active:scale-95 shadow-sm cursor-pointer"
+                                  >
+                                    Pull Jira Value
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           ))}

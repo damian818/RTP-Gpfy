@@ -98,6 +98,9 @@ export interface JiraSyncDetails {
   lastSyncedAt: string;   // ISO String
   isMocked?: boolean;
   url?: string;           // Direct link to Jira issue
+  risk?: string;          // customfield Risk Custom Field
+  marketSegment?: string; // customfield Market Segment Custom Field
+  created?: string;       // Jira ticket creation date
 }
 
 export interface StageStandard {

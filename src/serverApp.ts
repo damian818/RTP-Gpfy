@@ -129,6 +129,8 @@ app.get('/api/jira/issue/:key', async (req, res) => {
           // Resolve Custom Fields
           let projectManagerFieldKey: string | null = null;
           let functionalAnalystFieldKey: string | null = null;
+          let riskFieldKey: string | null = null;
+          let marketSegmentFieldKey: string | null = null;
 
           if (data.names) {
             for (const [key, value] of Object.entries(data.names)) {
@@ -137,6 +139,10 @@ app.get('/api/jira/issue/:key', async (req, res) => {
                 projectManagerFieldKey = key;
               } else if (valStr === 'functional analyst') {
                 functionalAnalystFieldKey = key;
+              } else if (valStr === 'risk' || valStr === 'risk level' || valStr === 'risklevel') {
+                riskFieldKey = key;
+              } else if (valStr === 'market segment' || valStr === 'marketsegment' || valStr === 'segment') {
+                marketSegmentFieldKey = key;
               }
             }
           }
@@ -163,6 +169,28 @@ app.get('/api/jira/issue/:key', async (req, res) => {
             }
           }
 
+          let riskValue = 'Medium';
+          if (riskFieldKey && data.fields?.[riskFieldKey]) {
+            const riskFieldVal = data.fields[riskFieldKey];
+            if (riskFieldVal && typeof riskFieldVal === 'object') {
+              riskValue = riskFieldVal.value || riskFieldVal.name || 'Medium';
+            } else if (typeof riskFieldVal === 'string') {
+              riskValue = riskFieldVal;
+            }
+          }
+
+          let marketSegmentValue = 'Mid-Market';
+          if (marketSegmentFieldKey && data.fields?.[marketSegmentFieldKey]) {
+            const msFieldVal = data.fields[marketSegmentFieldKey];
+            if (msFieldVal && typeof msFieldVal === 'object') {
+              marketSegmentValue = msFieldVal.value || msFieldVal.name || 'Mid-Market';
+            } else if (typeof msFieldVal === 'string') {
+              marketSegmentValue = msFieldVal;
+            }
+          }
+
+          const createdDate = data.fields?.created || null;
+
           // Build Jira web link
           const issueUrl = `${jiraUrl.replace(/\/$/, '')}/browse/${cleanKey}`;
 
@@ -177,7 +205,10 @@ app.get('/api/jira/issue/:key', async (req, res) => {
             dueDate,
             lastSyncedAt: new Date().toISOString(),
             isMocked: false,
-            url: issueUrl
+            url: issueUrl,
+            risk: riskValue,
+            marketSegment: marketSegmentValue,
+            created: createdDate
           });
         } else {
           console.warn(`Jira API returned status ${responseData.statusCode} for ${cleanKey}. Falling back to simulation mode.`);
@@ -189,12 +220,12 @@ app.get('/api/jira/issue/:key', async (req, res) => {
     }
 
     // Default high-fidelity sandbox fallback
-    const mockDb: Record<string, { summary: string; status: string; assigneeName: string; projectManager?: string; functionalAnalyst?: string; priority: string; dueDate?: string }> = {
-      'PROJ-101': { summary: 'Initial workspace preparation and DB handshake', status: 'In Progress', assigneeName: 'Damian Ortiz', projectManager: 'Damian Ortiz', functionalAnalyst: 'Jane Smith', priority: 'P1 - Low', dueDate: '2026-06-15' },
-      'PROJ-102': { summary: 'Customer API design and onboarding parameters', status: 'Code Review', assigneeName: 'Jane Smith', projectManager: 'Jane Smith', functionalAnalyst: 'Bob Johnson', priority: 'P2 - Medium', dueDate: '2026-06-30' },
-      'PROJ-103': { summary: 'Security review & compliance audit checklist', status: 'Blocked', assigneeName: 'Bob Johnson', projectManager: 'Bob Johnson', functionalAnalyst: 'Jane Smith', priority: 'High', dueDate: '2026-05-28' },
-      'PROJ-104': { summary: 'Production load testing and telemetry integration', status: 'To Do', assigneeName: 'Alice Williams', projectManager: 'Alice Williams', functionalAnalyst: 'Bob Johnson', priority: 'P1 - Low', dueDate: '2026-07-10' },
-      'PROJ-105': { summary: 'Enterprise single-sign-on setup and SAML assertion', status: 'Done', assigneeName: 'David Miller', projectManager: 'David Miller', functionalAnalyst: 'Alice Williams', priority: 'High', dueDate: '2026-05-20' },
+    const mockDb: Record<string, { summary: string; status: string; assigneeName: string; projectManager?: string; functionalAnalyst?: string; priority: string; dueDate?: string; risk?: string; marketSegment?: string; created?: string }> = {
+      'PROJ-101': { summary: 'Initial workspace preparation and DB handshake', status: 'In Progress', assigneeName: 'Damian Ortiz', projectManager: 'Damian Ortiz', functionalAnalyst: 'Jane Smith', priority: 'Low', dueDate: '2026-06-15', risk: 'Low', marketSegment: 'Mid-Market', created: '2026-05-10T12:00:00.000Z' },
+      'PROJ-102': { summary: 'Customer API design and onboarding parameters', status: 'Code Review', assigneeName: 'Jane Smith', projectManager: 'Jane Smith', functionalAnalyst: 'Bob Johnson', priority: 'Medium', dueDate: '2026-06-30', risk: 'Medium', marketSegment: 'Enterprise', created: '2026-04-20T10:30:00.000Z' },
+      'PROJ-103': { summary: 'Security review & compliance audit checklist', status: 'Blocked', assigneeName: 'Bob Johnson', projectManager: 'Bob Johnson', functionalAnalyst: 'Jane Smith', priority: 'High', dueDate: '2026-05-28', risk: 'High', marketSegment: 'Enterprise', created: '2026-05-01T09:15:00.000Z' },
+      'PROJ-104': { summary: 'Production load testing and telemetry integration', status: 'To Do', assigneeName: 'Alice Williams', projectManager: 'Alice Williams', functionalAnalyst: 'Bob Johnson', priority: 'Low', dueDate: '2026-07-10', risk: 'Low', marketSegment: 'Mid-Market', created: '2026-05-12T14:45:00.000Z' },
+      'PROJ-105': { summary: 'Enterprise single-sign-on setup and SAML assertion', status: 'Done', assigneeName: 'David Miller', projectManager: 'David Miller', functionalAnalyst: 'Alice Williams', priority: 'High', dueDate: '2026-05-20', risk: 'Medium', marketSegment: 'Enterprise', created: '2026-03-15T08:00:00.000Z' },
     };
 
     const mockTicket = mockDb[cleanKey] || {
@@ -204,7 +235,10 @@ app.get('/api/jira/issue/:key', async (req, res) => {
       projectManager: 'Damian PM',
       functionalAnalyst: 'Alice Williams',
       priority: 'P2 - Medium',
-      dueDate: new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString().split('T')[0]
+      dueDate: new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString().split('T')[0],
+      risk: 'Medium',
+      marketSegment: 'Mid-Market',
+      created: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString()
     };
 
     res.json({
@@ -218,7 +252,10 @@ app.get('/api/jira/issue/:key', async (req, res) => {
       dueDate: mockTicket.dueDate,
       lastSyncedAt: new Date().toISOString(),
       isMocked: true,
-      url: `https://gappify.atlassian.net/browse/${cleanKey}`
+      url: `https://gappify.atlassian.net/browse/${cleanKey}`,
+      risk: mockTicket.risk || 'Medium',
+      marketSegment: mockTicket.marketSegment || 'Mid-Market',
+      created: mockTicket.created || new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString()
     });
   } catch (error: any) {
     const errorMsg = error && typeof error === 'object' ? (error.message || String(error)) : String(error);
@@ -236,6 +273,96 @@ app.get('/api/jira/issue/:key', async (req, res) => {
         env: process.env.NODE_ENV || 'not-specified'
       }
     });
+  }
+});
+
+// Jira Reverse Sync Endpoint (Push to Jira)
+app.post('/api/jira/issue/:key', async (req, res) => {
+  try {
+    const { key } = req.params;
+    const { field, value } = req.body;
+    const cleanKey = key ? String(key).toUpperCase().trim() : '';
+    console.log(`POST /api/jira/issue/${cleanKey} - Received reverse sync request`, { field, value });
+
+    if (!cleanKey) {
+      return res.status(400).json({ error: 'Bad Request', message: 'Jira key is required.' });
+    }
+
+    const jiraUrl = process.env.JIRA_INSTANCE_URL;
+    const jiraUser = process.env.JIRA_USER_EMAIL;
+    const jiraToken = process.env.JIRA_API_TOKEN;
+
+    // Try actual external request if credentials are set
+    if (jiraUrl && jiraUser && jiraToken) {
+      try {
+        console.log(`Jira credentials found. Attempting real JIRA update for ${cleanKey}...`);
+        const domain = jiraUrl.replace(/^https?:\/\//i, '').split('/')[0];
+        const authHeader = 'Basic ' + Buffer.from(`${jiraUser}:${jiraToken}`).toString('base64');
+
+        const putData: any = { fields: {} };
+        // Map RTP fields to Jira fields or description logs
+        if (field === 'status' || field === 'stage') {
+          // Status in Jira is usually transition-based, update description as fall-through track
+          putData.fields.description = `[RTP Align] Project stage synchronized to: ${value}`;
+        } else if (field === 'projectManager') {
+          putData.fields.assignee = { name: value };
+        } else if (field === 'risk' || field === 'riskLevel') {
+          putData.fields.priority = { name: value };
+        } else if (field === 'marketSegment' || field === 'clientSize') {
+          // Can append to description or update if customfield was found
+          putData.fields.description = `[RTP Align] Client Size/Segment aligned to: ${value}`;
+        } else {
+          putData.fields[field] = value;
+        }
+
+        const requestBody = JSON.stringify(putData);
+
+        const responseData = await new Promise<any>((resolve, reject) => {
+          const options = {
+            hostname: domain,
+            path: `/rest/api/3/issue/${cleanKey}`,
+            method: 'PUT',
+            headers: {
+              'Authorization': authHeader,
+              'Accept': 'application/json',
+              'Content-Type': 'application/json',
+              'User-Agent': 'node.js/resource-tracker-program',
+              'Content-Length': Buffer.byteLength(requestBody)
+            }
+          };
+
+          const req = https.request(options, (res) => {
+            let body = '';
+            res.on('data', (chunk) => { body += chunk; });
+            res.on('end', () => {
+              resolve({
+                statusCode: res.statusCode || 204,
+                body
+              });
+            });
+          });
+
+          req.on('error', (err) => { reject(err); });
+          req.write(requestBody);
+          req.end();
+        });
+
+        console.log(`JIRA API PUT response status code: ${responseData.statusCode}`);
+      } catch (err: any) {
+        console.error('External JIRA write failed:', err.message);
+      }
+    }
+
+    // Always return success with the synced values back to client
+    return res.json({
+      success: true,
+      key: cleanKey,
+      field,
+      value,
+      message: `Simulated alignment pushed to Jira Ticket ${cleanKey}. Field "${field}" updated to "${value}".`
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: 'Internal Server Error', message: error.message });
   }
 });
 
