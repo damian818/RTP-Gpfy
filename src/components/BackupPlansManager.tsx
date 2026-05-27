@@ -179,7 +179,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
     return messageLines;
   };
 
-  const handleExportCsv = () => {
+  const handleExportCsv = (singlePlan?: BackupPlan) => {
     // Format: Customer,PM,Backup,Priority,Meetings,Meeting dates,Task,Status,Notes,JIRA Ticket,FA,Leave Start,Leave End
     const headers = [
       'Customer', 'PM', 'Backup', 'Priority', 'Meetings', 'Meeting dates', 
@@ -198,19 +198,22 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
       return stringified;
     };
 
-    plans.forEach(plan => {
+    const plansToExport = singlePlan ? [singlePlan] : plans;
+
+    plansToExport.forEach(plan => {
       const outOfOfficeMember = teamMembers.find(t => t.id === plan.outOfOfficeMemberId);
       
       plan.coverages.forEach(cov => {
         const proj = projects.find(x => x.id === cov.projectId);
         const originalPm = proj ? teamMembers.find(t => t.id === proj.pmId) : null;
+        const originalFa = proj ? teamMembers.find(t => t.id === proj.faId) : null;
         const backupPm = teamMembers.find(x => x.id === cov.backupPmId);
         const backupFa = teamMembers.find(x => x.id === cov.backupFaId);
         const pmBackupName = backupPm ? backupPm.name : '';
         const faBackupName = backupFa ? backupFa.name : '';
         
-        let faOutput = faBackupName;
-        // In the original template, it sometimes shows original FA, or backup FA. We'll show FA backup.
+        // Show backup FA if assigned, otherwise original FA
+        const faOutput = faBackupName || originalFa?.name || '';
 
         const row = [
           proj?.name || '',
@@ -237,7 +240,10 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    link.setAttribute("download", `Backup_Plans_Export_${format(new Date(), 'yyyy-MM-dd')}.csv`);
+    const filename = singlePlan 
+      ? `Backup_Plan_${teamMembers.find(t => t.id === singlePlan.outOfOfficeMemberId)?.name || 'Member'}_${singlePlan.startDate}.csv`
+      : `Backup_Plans_All_Export_${format(new Date(), 'yyyy-MM-dd')}.csv`;
+    link.setAttribute("download", filename);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -544,6 +550,9 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                     <button onClick={() => handleReviewNotification(plan)} className="text-slate-400 hover:text-cyan-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Notify Team">
                       <MessageSquare size={14} className="m-1" />
                     </button>
+                    <button onClick={() => handleExportCsv(plan)} className="text-slate-400 hover:text-indigo-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Export Plan to CSV">
+                      <Download size={14} className="m-1" />
+                    </button>
                     <button onClick={() => handleDuplicatePlan(plan)} className="text-slate-400 hover:text-emerald-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Duplicate Plan">
                       <Copy size={14} className="m-1" />
                     </button>
@@ -652,6 +661,10 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                     className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-cyan-500"
                   />
                 </div>
+              </div>
+              <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/60 rounded-lg p-2.5 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                <Info size={14} className="text-cyan-500 shrink-0" />
+                <span>Notice: Dates are <strong>fully inclusive</strong> of the coverage period (both the start date and the end date are included as active backup days).</span>
               </div>
               {!isDatesValid && newPlanStartDate && newPlanEndDate && (
                  <p className="text-xs text-red-500 font-bold">Start date must be before or equal to End date.</p>
