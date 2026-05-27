@@ -2464,6 +2464,37 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                 <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
                                   <h5 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Live Alignment Tracker</h5>
                                   <div className="space-y-2 text-[11px]">
+                                    {/* NAME/SUMMARY ALIGNMENT */}
+                                    {(() => {
+                                      const isAligned = p.jiraSyncDetails?.summary ? p.name.toLowerCase().trim() === p.jiraSyncDetails.summary.toLowerCase().trim() : true;
+                                      return (
+                                        <div className="flex items-center justify-between border-b border-slate-50 dark:border-slate-800 pb-1.5">
+                                          <span className="text-slate-500">Project Name</span>
+                                          <div className="flex items-center gap-4">
+                                            <span className="font-bold text-slate-800 dark:text-slate-200 px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded truncate max-w-[150px]">{p.name}</span>
+                                            <ArrowRight size={10} className="text-slate-300 shrink-0" />
+                                            <span className={cn(
+                                              "font-bold px-1.5 py-0.5 rounded truncate max-w-[150px]",
+                                              isAligned ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/20 dark:text-emerald-400" : "bg-rose-50 text-rose-600 dark:bg-rose-950/20 dark:text-rose-400"
+                                            )}>
+                                              {p.jiraSyncDetails?.summary || 'Unknown'}
+                                            </span>
+                                            {!isAligned && p.jiraSyncDetails?.summary && (
+                                              <div className="flex gap-1.5">
+                                                <button 
+                                                  onClick={() => handleUpdate(p.id, 'name', p.jiraSyncDetails!.summary!)}
+                                                  className="text-[9px] bg-cyan-600 hover:bg-cyan-700 text-white font-bold px-1.5 py-0.5 rounded transition-transform active:scale-95 shadow-sm cursor-pointer whitespace-nowrap"
+                                                  title="Pull from Jira"
+                                                >
+                                                  Adopt Name
+                                                </button>
+                                              </div>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
+
                                     {/* STAGE/STATUS ALIGNMENT */}
                                     {(() => {
                                       const isAligned = compareStage(p.stage, p.jiraSyncDetails?.status || '');

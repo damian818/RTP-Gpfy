@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Project, TeamMember, BackupPlan, BackupCoverage, UserSettings } from '../types';
-import { Plus, Trash2, Calendar, ShieldAlert, CheckCircle2, Loader2, Send, Edit, MessageSquare, Save, Sparkles, List, Layout, Copy } from 'lucide-react';
+import { Plus, Trash2, Calendar, ShieldAlert, CheckCircle2, Loader2, Send, Edit, MessageSquare, Save, Sparkles, List, Layout, Copy, Download } from 'lucide-react';
 import { differenceInDays, format, isWithinInterval, parseISO, eachDayOfInterval, addMonths, subMonths, startOfMonth, endOfMonth, isSameMonth } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
 import { motion } from 'motion/react';
@@ -179,6 +179,70 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
     return messageLines;
   };
 
+  const handleExportCsv = () => {
+    // Format: Customer,PM,Backup,Priority,Meetings,Meeting dates,Task,Status,Notes,JIRA Ticket,FA,Leave Start,Leave End
+    const headers = [
+      'Customer', 'PM', 'Backup', 'Priority', 'Meetings', 'Meeting dates', 
+      'Task', 'Status', 'Notes', 'JIRA Ticket', 'FA', 'Leave Start', 'Leave End'
+    ];
+    
+    const rows: string[][] = [headers];
+
+    // Helper to escape CSV cell
+    const escapeCsv = (str: string | undefined | null) => {
+      if (!str) return '';
+      const stringified = String(str);
+      if (stringified.includes(',') || stringified.includes('"') || stringified.includes('\n')) {
+        return `"${stringified.replace(/"/g, '""')}"`;
+      }
+      return stringified;
+    };
+
+    plans.forEach(plan => {
+      const outOfOfficeMember = teamMembers.find(t => t.id === plan.outOfOfficeMemberId);
+      
+      plan.coverages.forEach(cov => {
+        const proj = projects.find(x => x.id === cov.projectId);
+        const originalPm = proj ? teamMembers.find(t => t.id === proj.pmId) : null;
+        const backupPm = teamMembers.find(x => x.id === cov.backupPmId);
+        const backupFa = teamMembers.find(x => x.id === cov.backupFaId);
+        const pmBackupName = backupPm ? backupPm.name : '';
+        const faBackupName = backupFa ? backupFa.name : '';
+        
+        let faOutput = faBackupName;
+        // In the original template, it sometimes shows original FA, or backup FA. We'll show FA backup.
+
+        const row = [
+          proj?.name || '',
+          originalPm?.name || '',
+          pmBackupName,
+          proj?.riskLevel || 'Mid',
+          '', // Meetings usually generated/sync manually or not tracked logically here
+          '', // Meeting dates
+          cov.actionRequired,
+          proj?.stage || '',
+          cov.returnComments || '', // Notes
+          proj?.jiraKey ? `https://gappify.atlassian.net/browse/${proj.jiraKey}` : '',
+          faOutput,
+          plan.startDate ? format(parseISO(plan.startDate), 'M/d/yyyy') : '',
+          plan.endDate ? format(parseISO(plan.endDate), 'M/d/yyyy') : ''
+        ];
+        
+        rows.push(row.map(escapeCsv));
+      });
+    });
+
+    const csvContent = rows.map(e => e.join(",")).join("\n");
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `Backup_Plans_Export_${format(new Date(), 'yyyy-MM-dd')}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const handleReviewNotification = (plan: BackupPlan) => {
      setNotificationMessage(generateMessagePreview(plan));
      setShowNotificationModal(true);
@@ -329,6 +393,14 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
               Timeline
             </button>
           </div>
+          <button
+            onClick={handleExportCsv}
+            className="flex items-center gap-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-3 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95 whitespace-nowrap"
+            title="Export Backup Plans to CSV"
+          >
+            <Download size={16} />
+            <span className="hidden sm:inline">Export</span>
+          </button>
           <button
             onClick={() => {
               setEditingPlanId(null);
