@@ -217,8 +217,20 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
   const [isSuggesting, setIsSuggesting] = useState(false);
 
   const [filterShowMyOnly, setFilterShowMyOnly] = useState<boolean>(false);
+  const [overrideMemberId, setOverrideMemberId] = useState<string>('');
 
-  const currentUser = teamMembers.find(t => t.email === currentUserEmail) || teamMembers[0];
+  const detectedUser = useMemo(() => {
+    if (!currentUserEmail) return null;
+    const emailToMatch = currentUserEmail.trim().toLowerCase();
+    return teamMembers.find(t => t.email && t.email.trim().toLowerCase() === emailToMatch) || null;
+  }, [teamMembers, currentUserEmail]);
+
+  const currentUser = useMemo(() => {
+    if (overrideMemberId) {
+      return teamMembers.find(t => t.id === overrideMemberId) || detectedUser || teamMembers[0];
+    }
+    return detectedUser || teamMembers[0];
+  }, [teamMembers, overrideMemberId, detectedUser]);
 
   const filteredPlans = useMemo(() => {
     if (!filterShowMyOnly) return plans;
@@ -759,7 +771,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Manage project coverage for planned time off.</p>
         </div>
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex items-center flex-wrap gap-3 w-full sm:w-auto">
           <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
             <button
               onClick={() => setViewMode('list')}
@@ -788,6 +800,22 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
             <span className={`w-2 h-2 rounded-full transition-colors ${filterShowMyOnly ? 'bg-cyan-500 animate-pulse' : 'bg-slate-300 dark:bg-slate-600'}`} />
             My Coverage Only
           </button>
+          {filterShowMyOnly && (
+            <div className="flex items-center gap-1.5 bg-cyan-50/50 dark:bg-cyan-950/20 border border-cyan-200 dark:border-cyan-900 px-2 py-1 rounded-lg text-xs animate-none">
+              <span className="text-slate-500 dark:text-slate-400 font-semibold select-none">View for:</span>
+              <select
+                value={currentUser?.id || ''}
+                onChange={(e) => setOverrideMemberId(e.target.value)}
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded px-1.5 py-1 text-xs font-bold font-sans text-slate-800 dark:text-slate-200 focus:outline-none focus:border-cyan-500"
+              >
+                {teamMembers.map(m => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}{m.email && m.email.trim().toLowerCase() === currentUserEmail?.trim().toLowerCase() ? ' (You)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <button
             onClick={() => handleExportExcel()}
             className="flex items-center gap-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-3 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95 whitespace-nowrap"
