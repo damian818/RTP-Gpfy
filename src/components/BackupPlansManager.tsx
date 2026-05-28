@@ -179,66 +179,219 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
     return messageLines;
   };
 
-  const handleExportCsv = (singlePlan?: BackupPlan) => {
-    // Format: Customer,PM (Regular),Backup PM,Priority,Meetings,Meeting dates,Task,Status,Notes,JIRA Ticket,FA (Regular),Backup FA,Leave Start,Leave End
-    const headers = [
-      'Customer', 'PM (Regular)', 'Backup PM', 'Priority', 'Meetings', 'Meeting dates', 
-      'Task', 'Status', 'Notes', 'JIRA Ticket', 'FA (Regular)', 'Backup FA', 'Leave Start', 'Leave End'
-    ];
-    
-    const rows: string[][] = [headers];
-
-    // Helper to escape CSV cell
-    const escapeCsv = (str: string | undefined | null) => {
-      if (!str) return '';
-      const stringified = String(str);
-      if (stringified.includes(',') || stringified.includes('"') || stringified.includes('\n')) {
-        return `"${stringified.replace(/"/g, '""')}"`;
-      }
-      return stringified;
-    };
-
+  const handleExportExcel = (singlePlan?: BackupPlan) => {
     const plansToExport = singlePlan ? [singlePlan] : plans;
+
+    let htmlContent = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    color: #0f172a;
+    background-color: #ffffff;
+  }
+  h2 {
+    color: #0f172a;
+    font-size: 16px;
+    margin: 0;
+    padding-bottom: 4px;
+    border-bottom: 2px solid #e2e8f0;
+  }
+  .timestamp {
+    color: #64748b;
+    font-size: 11px;
+    margin-bottom: 24px;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin-bottom: 30px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  }
+  th {
+    background-color: #0c4a6e;
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    text-align: left;
+  }
+  td {
+    font-size: 12px;
+    padding: 9px 12px;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    vertical-align: middle;
+  }
+  tr:nth-child(even) {
+    background-color: #f8fafc;
+  }
+  .info-table {
+    border: none;
+    margin-bottom: 16px;
+    box-shadow: none;
+  }
+  .info-table td {
+    border: none;
+    padding: 4px 6px;
+    font-size: 13px;
+  }
+  .info-label {
+    font-weight: bold;
+    color: #475569;
+    width: 150px;
+  }
+  .info-val {
+    color: #0f172a;
+  }
+  .risk-high {
+    background-color: #fee2e2;
+    color: #991b1b;
+    font-weight: bold;
+    text-align: center;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .risk-medium {
+    background-color: #fef3c7;
+    color: #92400e;
+    font-weight: bold;
+    text-align: center;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .risk-low {
+    background-color: #dcfce7;
+    color: #166534;
+    font-weight: bold;
+    text-align: center;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .jira-link {
+    color: #0284c7;
+    text-decoration: underline;
+    font-weight: 500;
+  }
+  .badge-pm {
+    background-color: #ecfeff;
+    color: #0891b2;
+    font-weight: bold;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .badge-fa {
+    background-color: #f3e8ff;
+    color: #7c3aed;
+    font-weight: bold;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+</style>
+</head>
+<body>
+  <h2>Resource Manager - Backup Coverage Ledger</h2>
+  <div class="timestamp">Generated on ${format(new Date(), 'EEEE, MMMM d, yyyy')}</div>
+`;
 
     plansToExport.forEach(plan => {
       const outOfOfficeMember = teamMembers.find(t => t.id === plan.outOfOfficeMemberId);
-      
+      const memberName = outOfOfficeMember?.name || 'Unknown Team Member';
+      const startDateFormatted = plan.startDate ? format(parseISO(plan.startDate), 'MMM d, yyyy') : 'N/A';
+      const endDateFormatted = plan.endDate ? format(parseISO(plan.endDate), 'MMM d, yyyy') : 'N/A';
+
+      htmlContent += `
+  <table class="info-table">
+    <tr>
+      <td class="info-label" style="font-size: 14px; color: #0c4a6e;">Out of Office:</td>
+      <td class="info-val" style="font-size: 14px; color: #0284c7; font-weight: bold;">${memberName}</td>
+    </tr>
+    <tr>
+      <td class="info-label">Leave Interval:</td>
+      <td class="info-val">${startDateFormatted} — ${endDateFormatted}</td>
+    </tr>
+  </table>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="min-width: 140px;">Customer / Project</th>
+        <th style="min-width: 110px;">Regular PM</th>
+        <th style="min-width: 120px;">Backup PM Assignment</th>
+        <th style="min-width: 90px; text-align: center;">Priority</th>
+        <th style="min-width: 220px;">Coverage Action Required</th>
+        <th style="min-width: 100px;">Stage</th>
+        <th style="min-width: 180px;">Notes & Updates</th>
+        <th style="min-width: 125px;">Jira Ticket</th>
+        <th style="min-width: 110px;">Regular FA</th>
+        <th style="min-width: 120px;">Backup FA Assignment</th>
+      </tr>
+    </thead>
+    <tbody>
+`;
+
       plan.coverages.forEach(cov => {
         const proj = projects.find(x => x.id === cov.projectId);
         const originalPm = proj ? teamMembers.find(t => t.id === proj.pmId) : null;
         const originalFa = proj ? teamMembers.find(t => t.id === proj.faId) : null;
         const backupPm = teamMembers.find(x => x.id === cov.backupPmId);
         const backupFa = teamMembers.find(x => x.id === cov.backupFaId);
-        
-        const row = [
-          proj?.name || '',
-          originalPm?.name || '',
-          backupPm?.name || 'None',
-          proj?.riskLevel || 'Mid',
-          '', // Meetings usually generated/sync manually or not tracked logically here
-          '', // Meeting dates
-          cov.actionRequired,
-          proj?.stage || '',
-          cov.returnComments || '', // Notes
-          proj?.jiraKey ? `https://gappify.atlassian.net/browse/${proj.jiraKey}` : '',
-          originalFa?.name || '',
-          backupFa?.name || 'None',
-          plan.startDate ? format(parseISO(plan.startDate), 'M/d/yyyy') : '',
-          plan.endDate ? format(parseISO(plan.endDate), 'M/d/yyyy') : ''
-        ];
-        
-        rows.push(row.map(escapeCsv));
+
+        const riskVal = proj?.riskLevel || 'Low';
+        const riskClass = riskVal === 'High' ? 'risk-high' : riskVal === 'Medium' ? 'risk-medium' : 'risk-low';
+
+        const backupPmCell = backupPm 
+          ? `<span class="badge-pm">${backupPm.name}</span>` 
+          : '<span style="color: #94a3b8;">None Assigned</span>';
+          
+        const backupFaCell = backupFa 
+          ? `<span class="badge-fa">${backupFa.name}</span>` 
+          : '<span style="color: #94a3b8;">None Assigned</span>';
+
+        const jiraHref = proj?.jiraKey ? `https://gappify.atlassian.net/browse/${proj.jiraKey}` : null;
+        const jiraCell = jiraHref 
+          ? `<a class="jira-link" href="${jiraHref}">${proj?.jiraKey}</a>` 
+          : '<span style="color: #94a3b8;">-</span>';
+
+        htmlContent += `
+      <tr>
+        <td style="font-weight: 600; color: #0f172a;">${proj?.name || 'Unknown Project'}</td>
+        <td>${originalPm?.name || '-'}</td>
+        <td>${backupPmCell}</td>
+        <td style="text-align: center;"><div class="${riskClass}">${riskVal} Risk</div></td>
+        <td>${cov.actionRequired || '-'}</td>
+        <td style="font-weight: 500;">${proj?.stage || '-'}</td>
+        <td style="color: #475569; font-style: italic;">${cov.returnComments || '-'}</td>
+        <td>${jiraCell}</td>
+        <td>${originalFa?.name || '-'}</td>
+        <td>${backupFaCell}</td>
+      </tr>
+`;
       });
+
+      htmlContent += `
+    </tbody>
+  </table>
+`;
     });
 
-    const csvContent = rows.map(e => e.join(",")).join("\n");
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    htmlContent += `
+</body>
+</html>
+`;
+
+    const blob = new Blob([htmlContent], { type: 'application/vnd.ms-excel;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
     const filename = singlePlan 
-      ? `Backup_Plan_${teamMembers.find(t => t.id === singlePlan.outOfOfficeMemberId)?.name || 'Member'}_${singlePlan.startDate}.csv`
-      : `Backup_Plans_All_Export_${format(new Date(), 'yyyy-MM-dd')}.csv`;
+      ? `Backup_Plan_${teamMembers.find(t => t.id === singlePlan.outOfOfficeMemberId)?.name || 'Member'}_${singlePlan.startDate}.xls`
+      : `Backup_Plans_All_Export_${format(new Date(), 'yyyy-MM-dd')}.xls`;
     link.setAttribute("download", filename);
     document.body.appendChild(link);
     link.click();
@@ -396,12 +549,12 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
             </button>
           </div>
           <button
-            onClick={() => handleExportCsv()}
+            onClick={() => handleExportExcel()}
             className="flex items-center gap-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-3 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95 whitespace-nowrap"
-            title="Export Backup Plans to CSV"
+            title="Export Backup Plans to Excel"
           >
             <Download size={16} />
-            <span className="hidden sm:inline">Export</span>
+            <span className="hidden sm:inline">Export to Excel</span>
           </button>
           <button
             onClick={() => {
@@ -546,7 +699,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                     <button onClick={() => handleReviewNotification(plan)} className="text-slate-400 hover:text-cyan-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Notify Team">
                       <MessageSquare size={14} className="m-1" />
                     </button>
-                    <button onClick={() => handleExportCsv(plan)} className="text-slate-400 hover:text-indigo-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Export Plan to CSV">
+                    <button onClick={() => handleExportExcel(plan)} className="text-slate-400 hover:text-indigo-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Export Plan to Excel">
                       <Download size={14} className="m-1" />
                     </button>
                     <button onClick={() => handleDuplicatePlan(plan)} className="text-slate-400 hover:text-emerald-500 transition-colors p-1 flex items-center justify-center bg-white dark:bg-slate-800 rounded border border-slate-200 dark:border-slate-700 shadow-sm" title="Duplicate Plan">
