@@ -985,6 +985,7 @@ export default function App() {
                   projects={projects}
                   teamMembers={team}
                   currentUserEmail={user?.email || ''}
+                  currentUserName={user?.user_metadata?.full_name || user?.user_metadata?.name || ''}
                   userSettings={userSettings}
                   backupPlans={backupPlans}
                   onUpdatePlans={setBackupPlans}

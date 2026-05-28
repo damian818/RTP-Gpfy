@@ -190,12 +190,13 @@ interface BackupPlansManagerProps {
   projects: Project[];
   teamMembers: TeamMember[];
   currentUserEmail: string;
+  currentUserName?: string;
   userSettings: UserSettings;
   backupPlans: BackupPlan[];
   onUpdatePlans: (plans: BackupPlan[]) => void;
 }
 
-export function BackupPlansManager({ projects, teamMembers, currentUserEmail, userSettings, backupPlans, onUpdatePlans }: BackupPlansManagerProps) {
+export function BackupPlansManager({ projects, teamMembers, currentUserEmail, currentUserName, userSettings, backupPlans, onUpdatePlans }: BackupPlansManagerProps) {
   const [plans, setPlans] = useState<BackupPlan[]>(backupPlans);
   const [viewMode, setViewMode] = useState<'list' | 'timeline'>('timeline');
   const [isLoading, setIsLoading] = useState(false);
@@ -222,8 +223,30 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
   const detectedUser = useMemo(() => {
     if (!currentUserEmail) return null;
     const emailToMatch = currentUserEmail.trim().toLowerCase();
-    return teamMembers.find(t => t.email && t.email.trim().toLowerCase() === emailToMatch) || null;
-  }, [teamMembers, currentUserEmail]);
+    const found = teamMembers.find(t => t.email && t.email.trim().toLowerCase() === emailToMatch);
+    if (found) return found;
+
+    // Use currentUserName if supplied, otherwise capitalize local part of email
+    let displayName = currentUserName || '';
+    if (!displayName && currentUserEmail) {
+      const localPart = currentUserEmail.split('@')[0];
+      displayName = localPart
+        .split(/[._+-]/)
+        .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+    }
+    if (!displayName) {
+      displayName = 'Unlinked Resource';
+    }
+
+    // Return a temporary TeamMember object so that comments and user selections work properly
+    return {
+      id: 'temp-' + currentUserEmail.trim().toLowerCase(),
+      name: displayName,
+      email: currentUserEmail.trim(),
+      roles: []
+    } as TeamMember;
+  }, [teamMembers, currentUserEmail, currentUserName]);
 
   const currentUser = useMemo(() => {
     if (overrideMemberId) {
