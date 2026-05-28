@@ -237,26 +237,26 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
 
     return plans
       .map(p => {
-        const isMyPlan = p.outOfOfficeMemberId === currentUser?.id || p.createdBy === currentUser?.id;
-        
-        if (isMyPlan) {
-          return p;
-        } else {
-          const myCoverages = p.coverages.filter(cov => 
-            cov.backupPmId === currentUser?.id || cov.backupFaId === currentUser?.id
-          );
-          
-          if (myCoverages.length > 0) {
-            return {
-              ...p,
-              coverages: myCoverages
-            };
-          }
-          return null;
+        // Filter coverages where the currentUser is the regular PM, regular FA, backup PM, or backup FA
+        const myCoverages = p.coverages.filter(cov => {
+          const proj = projects.find(x => x.id === cov.projectId);
+          const isRegularPm = proj?.pmId === currentUser?.id;
+          const isRegularFa = proj?.faId === currentUser?.id;
+          const isBackupPm = cov.backupPmId === currentUser?.id;
+          const isBackupFa = cov.backupFaId === currentUser?.id;
+          return isRegularPm || isRegularFa || isBackupPm || isBackupFa;
+        });
+
+        if (myCoverages.length > 0) {
+          return {
+            ...p,
+            coverages: myCoverages
+          };
         }
+        return null;
       })
       .filter((p): p is BackupPlan => p !== null);
-  }, [plans, filterShowMyOnly, currentUser]);
+  }, [plans, filterShowMyOnly, currentUser, projects]);
 
   useEffect(() => {
     setPlans(backupPlans);
