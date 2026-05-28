@@ -130,6 +130,15 @@ export interface ProjectForecast extends Project {
   forecast: WeeklyForecast[];
 }
 
+export interface CoverageComment {
+  id: string;
+  text: string;
+  authorId: string;
+  authorEmail: string;
+  authorName: string;
+  createdAt: string; // ISO format
+}
+
 export interface BackupCoverage {
   id: string;
   projectId: string;
@@ -137,6 +146,7 @@ export interface BackupCoverage {
   backupFaId?: string;
   actionRequired: string;
   returnComments?: string;
+  comments?: CoverageComment[];
 }
 
 export interface BackupPlan {

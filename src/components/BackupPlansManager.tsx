@@ -1,11 +1,190 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Project, TeamMember, BackupPlan, BackupCoverage, UserSettings } from '../types';
+import { Project, TeamMember, BackupPlan, BackupCoverage, UserSettings, CoverageComment } from '../types';
 import { Plus, Trash2, Calendar, ShieldAlert, CheckCircle2, Loader2, Send, Edit, MessageSquare, Save, Sparkles, List, Layout, Copy, Download, Info } from 'lucide-react';
 import { differenceInDays, format, isWithinInterval, parseISO, eachDayOfInterval, addMonths, subMonths, startOfMonth, endOfMonth, isSameMonth } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
 import { motion } from 'motion/react';
 import { api } from '../services/api';
 import { suggestBackupAssignees } from '../services/geminiService';
+
+interface CoverageCommentsSectionProps {
+  comments?: CoverageComment[];
+  currentUser: TeamMember;
+  onCommentsChange: (comments: CoverageComment[]) => void;
+  outOfOfficeMember?: TeamMember;
+  author?: TeamMember;
+  returnComments?: string;
+  planStartDate?: string;
+}
+
+export function CoverageCommentsSection({ 
+  comments = [], 
+  currentUser, 
+  onCommentsChange,
+  outOfOfficeMember,
+  author,
+  returnComments,
+  planStartDate
+}: CoverageCommentsSectionProps) {
+  const [newCommentText, setNewCommentText] = useState('');
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentText, setEditingCommentText] = useState('');
+
+  const commentsToUse = useMemo(() => {
+    if (comments.length === 0 && returnComments) {
+      return [{
+        id: 'legacy-comment',
+        text: returnComments,
+        authorId: outOfOfficeMember?.id || author?.id || 'system',
+        authorEmail: outOfOfficeMember?.email || '',
+        authorName: outOfOfficeMember?.name || author?.name || 'Previous Author',
+        createdAt: planStartDate ? `${planStartDate}T12:00:00Z` : new Date().toISOString()
+      }];
+    }
+    return comments;
+  }, [comments, returnComments, outOfOfficeMember, author, planStartDate]);
+
+  const handleAddComment = () => {
+    if (!newCommentText.trim()) return;
+    const newComment: CoverageComment = {
+      id: uuidv4(),
+      text: newCommentText,
+      authorId: currentUser.id,
+      authorEmail: currentUser.email || '',
+      authorName: currentUser.name,
+      createdAt: new Date().toISOString()
+    };
+    onCommentsChange([...commentsToUse, newComment]);
+    setNewCommentText('');
+  };
+
+  const handleUpdateComment = (id: string) => {
+    if (!editingCommentText.trim()) return;
+    const updated = commentsToUse.map(c => c.id === id ? { ...c, text: editingCommentText } : c);
+    onCommentsChange(updated);
+    setEditingCommentId(null);
+    setEditingCommentText('');
+  };
+
+  const handleDeleteComment = (id: string) => {
+    if (!confirm('Are you sure you want to delete this comment?')) return;
+    const filtered = commentsToUse.filter(c => c.id !== id);
+    onCommentsChange(filtered);
+  };
+
+  return (
+    <div className="mt-4 pt-3 border-t border-slate-150 dark:border-slate-800 space-y-3">
+      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <MessageSquare size={12} className="text-cyan-500" />
+        <span>Discussion & Coverage Updates ({commentsToUse.length})</span>
+      </div>
+
+      {commentsToUse.length > 0 && (
+        <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+          {commentsToUse.map((comment) => {
+            const isEditing = editingCommentId === comment.id;
+            const isMyComment = comment.authorId === currentUser.id || comment.authorEmail === currentUser.email;
+
+            return (
+              <div 
+                key={comment.id} 
+                className="bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800/80 rounded-lg p-2.5 shadow-sm space-y-1.5"
+              >
+                <div className="flex justify-between items-start">
+                  <div className="flex items-center gap-2">
+                    <div className="w-5 h-5 bg-gradient-to-tr from-cyan-500 to-blue-500 rounded-full flex items-center justify-center text-[9px] font-bold text-white uppercase shadow-sm">
+                      {comment.authorName ? comment.authorName.split(' ').map((n: string) => n[0]).join('') : '?'}
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-slate-850 dark:text-slate-200">
+                        {comment.authorName}
+                      </span>
+                      <span className="text-[10px] text-slate-400 dark:text-slate-500 ml-2">
+                        {comment.createdAt ? format(parseISO(comment.createdAt), 'MMM d, h:mm a') : '-'}
+                      </span>
+                    </div>
+                  </div>
+                  {isMyComment && !isEditing && (
+                    <div className="flex gap-1.5 text-[10px] text-slate-400">
+                      <button
+                        onClick={() => {
+                          setEditingCommentId(comment.id);
+                          setEditingCommentText(comment.text);
+                        }}
+                        className="hover:text-cyan-500 transition-colors font-bold"
+                      >
+                        Edit
+                      </button>
+                      <span>•</span>
+                      <button
+                        onClick={() => handleDeleteComment(comment.id)}
+                        className="hover:text-red-500 transition-colors font-bold"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {isEditing ? (
+                  <div className="space-y-2 mt-1">
+                    <textarea
+                      value={editingCommentText}
+                      onChange={(e) => setEditingCommentText(e.target.value)}
+                      rows={3}
+                      className="w-full text-xs font-semibold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-850 rounded px-2.5 py-1.5 outline-none focus:border-cyan-500 transition-colors resize-none"
+                    />
+                    <div className="flex gap-1.5 justify-end">
+                      <button
+                        onClick={() => {
+                          setEditingCommentId(null);
+                          setEditingCommentText('');
+                        }}
+                        className="px-2.5 py-1 text-[10px] font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        onClick={() => handleUpdateComment(comment.id)}
+                        className="px-2.5 py-1 text-[10px] font-bold bg-cyan-600 hover:bg-cyan-750 text-white rounded shadow-sm flex items-center gap-1"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap pl-7 leading-relaxed font-semibold">
+                    {comment.text}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 rounded-lg p-2.5 space-y-2">
+        <textarea
+          value={newCommentText}
+          onChange={(e) => setNewCommentText(e.target.value)}
+          rows={2}
+          className="w-full text-xs font-semibold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-2 outline-none focus:border-cyan-500 transition-colors placeholder:font-normal placeholder:italic placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none"
+          placeholder="Add an update or multiline comment..."
+        />
+        <div className="flex justify-between items-center">
+          <span className="text-[9px] text-slate-400 italic">Supports multiline formatting</span>
+          <button
+            onClick={handleAddComment}
+            disabled={!newCommentText.trim()}
+            className="px-3 py-1 bg-cyan-600 hover:bg-cyan-700 disabled:bg-slate-100 dark:disabled:bg-slate-800/80 disabled:text-slate-400 text-white rounded font-bold text-[11px] shadow-sm flex items-center gap-1 transition-colors"
+          >
+            Save Comment
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface BackupPlansManagerProps {
   projects: Project[];
@@ -37,7 +216,35 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
   const [isSendingNotification, setIsSendingNotification] = useState(false);
   const [isSuggesting, setIsSuggesting] = useState(false);
 
+  const [filterShowMyOnly, setFilterShowMyOnly] = useState<boolean>(false);
+
   const currentUser = teamMembers.find(t => t.email === currentUserEmail) || teamMembers[0];
+
+  const filteredPlans = useMemo(() => {
+    if (!filterShowMyOnly) return plans;
+
+    return plans
+      .map(p => {
+        const isMyPlan = p.outOfOfficeMemberId === currentUser?.id || p.createdBy === currentUser?.id;
+        
+        if (isMyPlan) {
+          return p;
+        } else {
+          const myCoverages = p.coverages.filter(cov => 
+            cov.backupPmId === currentUser?.id || cov.backupFaId === currentUser?.id
+          );
+          
+          if (myCoverages.length > 0) {
+            return {
+              ...p,
+              coverages: myCoverages
+            };
+          }
+          return null;
+        }
+      })
+      .filter((p): p is BackupPlan => p !== null);
+  }, [plans, filterShowMyOnly, currentUser]);
 
   useEffect(() => {
     setPlans(backupPlans);
@@ -170,7 +377,16 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
       if (pmTag) messageLines += `   - *PM:* ${pmTag}\n`;
       if (faTag) messageLines += `   - *FA:* ${faTag}\n`;
       if (cov.actionRequired) messageLines += `   - *Notes:* ${cov.actionRequired}\n`;
-      if (cov.returnComments) messageLines += `   - *Updates:* ${cov.returnComments}\n`;
+      
+      const activeComments = cov.comments || [];
+      if (activeComments.length > 0) {
+        messageLines += `   - *Updates:*\n`;
+        activeComments.forEach(comm => {
+          messageLines += `     • ${comm.authorName} (${format(parseISO(comm.createdAt), 'M/d')}): ${comm.text}\n`;
+        });
+      } else if (cov.returnComments) {
+        messageLines += `   - *Updates:* ${cov.returnComments}\n`;
+      }
     }
     
     // Add link to app
@@ -180,7 +396,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
   };
 
   const handleExportExcel = (singlePlan?: BackupPlan) => {
-    const plansToExport = singlePlan ? [singlePlan] : plans;
+    const plansToExport = singlePlan ? [singlePlan] : filteredPlans;
 
     let htmlContent = `<!DOCTYPE html>
 <html>
@@ -358,6 +574,10 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
           ? `<a class="jira-link" href="${jiraHref}">${proj?.jiraKey}</a>` 
           : '<span style="color: #94a3b8;">-</span>';
 
+        const commentsCell = (cov.comments && cov.comments.length > 0)
+          ? cov.comments.map(c => `<b>${c.authorName}</b> (${format(parseISO(c.createdAt), 'M/d/yy h:mma')}): ${c.text.replace(/\n/g, '<br>')}`).join('<br><br>')
+          : (cov.returnComments || '-');
+
         htmlContent += `
       <tr>
         <td style="font-weight: 600; color: #0f172a;">${proj?.name || 'Unknown Project'}</td>
@@ -368,7 +588,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
         <td style="text-align: center;"><div class="${riskClass}">${riskVal} Risk</div></td>
         <td>${cov.actionRequired || '-'}</td>
         <td style="font-weight: 500;">${proj?.stage || '-'}</td>
-        <td style="color: #475569; font-style: italic;">${cov.returnComments || '-'}</td>
+        <td style="color: #475569; font-style: italic; white-space: pre-line;">${commentsCell}</td>
         <td>${jiraCell}</td>
       </tr>
 `;
@@ -483,6 +703,14 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
     await savePlans(updated);
   };
 
+  const handleUpdateCoverageComments = async (planId: string, covId: string, comments: CoverageComment[]) => {
+    const updated = plans.map(p => p.id === planId ? {
+      ...p,
+      coverages: p.coverages.map(c => c.id === covId ? { ...c, comments } : c)
+    } : p);
+    await savePlans(updated);
+  };
+
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center p-12 text-slate-400">
@@ -495,13 +723,13 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
   const isDatesValid = newPlanStartDate && newPlanEndDate && new Date(newPlanStartDate) <= new Date(newPlanEndDate);
 
   const timelineData = useMemo(() => {
-    if (plans.length === 0) return null;
+    if (filteredPlans.length === 0) return null;
     
     // Find min and max dates
-    let minDate = parseISO(plans[0].startDate);
-    let maxDate = parseISO(plans[0].endDate);
+    let minDate = parseISO(filteredPlans[0].startDate);
+    let maxDate = parseISO(filteredPlans[0].endDate);
     
-    plans.forEach(p => {
+    filteredPlans.forEach(p => {
       const start = parseISO(p.startDate);
       const end = parseISO(p.endDate);
       if (start < minDate) minDate = start;
@@ -549,6 +777,18 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
             </button>
           </div>
           <button
+            onClick={() => setFilterShowMyOnly(!filterShowMyOnly)}
+            className={`flex items-center gap-2 border px-3 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95 whitespace-nowrap ${
+              filterShowMyOnly 
+                ? 'bg-cyan-50/80 border-cyan-300 dark:bg-cyan-950/40 dark:border-cyan-800 text-cyan-700 dark:text-cyan-400' 
+                : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+            }`}
+            title="Toggle to view only your plans & assignments"
+          >
+            <span className={`w-2 h-2 rounded-full transition-colors ${filterShowMyOnly ? 'bg-cyan-500 animate-pulse' : 'bg-slate-300 dark:bg-slate-600'}`} />
+            My Coverage Only
+          </button>
+          <button
             onClick={() => handleExportExcel()}
             className="flex items-center gap-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-3 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95 whitespace-nowrap"
             title="Export Backup Plans to Excel"
@@ -573,7 +813,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
         </div>
       </div>
 
-      {viewMode === 'timeline' && timelineData && plans.length > 0 ? (
+      {viewMode === 'timeline' && timelineData && filteredPlans.length > 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden p-4">
           <div className="overflow-x-auto pb-4">
             <div className="min-w-[800px] relative">
@@ -591,8 +831,8 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
               
               {/* Timeline Rows */}
               <div className="space-y-4">
-                {teamMembers.filter(member => plans.some(p => p.outOfOfficeMemberId === member.id || (!p.outOfOfficeMemberId && p.createdBy === member.id))).map(member => {
-                  const memberPlans = plans.filter(p => p.outOfOfficeMemberId === member.id || (!p.outOfOfficeMemberId && p.createdBy === member.id));
+                {teamMembers.filter(member => filteredPlans.some(p => p.outOfOfficeMemberId === member.id || (!p.outOfOfficeMemberId && p.createdBy === member.id))).map(member => {
+                  const memberPlans = filteredPlans.filter(p => p.outOfOfficeMemberId === member.id || (!p.outOfOfficeMemberId && p.createdBy === member.id));
                   if (memberPlans.length === 0) return null;
 
                   return (
@@ -655,12 +895,12 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
       ) : (
 
       <div className="grid grid-cols-1 gap-6">
-        {plans.length === 0 ? (
+        {filteredPlans.length === 0 ? (
           <div className="col-span-1 text-center p-12 border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
             <p className="text-sm text-slate-500">No backup plans created yet.</p>
           </div>
         ) : (
-          plans.sort((a,b) => b.startDate.localeCompare(a.startDate)).map(plan => {
+          [...filteredPlans].sort((a,b) => b.startDate.localeCompare(a.startDate)).map(plan => {
             const outOfOfficeMember = teamMembers.find(t => t.id === plan.outOfOfficeMemberId);
             const author = teamMembers.find(t => t.id === plan.createdBy);
             const titleName = outOfOfficeMember?.name || author?.name || 'Unknown';
@@ -779,16 +1019,16 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                           </div>
                         )}
 
-                        <input
-                           type="text"
-                           placeholder="Additional comments or updates..."
-                           defaultValue={cov.returnComments || ''}
-                           onBlur={(e) => {
-                             if (e.target.value !== cov.returnComments) {
-                               handleUpdateComments(plan.id, cov.id, e.target.value);
-                             }
-                           }}
-                           className="w-full text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 outline-none focus:border-cyan-500 transition-colors placeholder:font-normal placeholder:italic placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                        <CoverageCommentsSection
+                          comments={cov.comments}
+                          currentUser={currentUser}
+                          onCommentsChange={(updatedComments) => {
+                            handleUpdateCoverageComments(plan.id, cov.id, updatedComments);
+                          }}
+                          outOfOfficeMember={outOfOfficeMember}
+                          author={author}
+                          returnComments={cov.returnComments}
+                          planStartDate={plan.startDate}
                         />
                       </div>
                     );
