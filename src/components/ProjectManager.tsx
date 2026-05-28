@@ -12,6 +12,23 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
   const gChatWebhookUrl = userSettings.gChatWebhookUrl;
 
+  const isUserBackupForProject = (projectId: string, memberId?: string): boolean => {
+    if (!memberId) return false;
+    return (backupPlans || []).some(plan => 
+      (plan.coverages || []).some(cov => 
+        cov.projectId === projectId && 
+        (cov.backupPmId === memberId || cov.backupFaId === memberId)
+      )
+    );
+  };
+
+  const isAuthorizedToEdit = (p: Project): boolean => {
+    if (isManager) return true;
+    if (!currentMemberId) return false;
+    if (p.pmId === currentMemberId || p.faId === currentMemberId) return true;
+    return isUserBackupForProject(p.id, currentMemberId);
+  };
+
   // Sync with props when coming from API
   useEffect(() => {
     setLocalProjects(projects);
@@ -752,7 +769,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
         const matchesOnHold = showOnHold ? p.isOnHold === true : (excludeOnHold ? p.isOnHold !== true : true);
         
         const effectiveFilterMyOnly = filterMyOnly || globalFilterMyProjects;
-        const matchesMyOnly = effectiveFilterMyOnly && currentMemberId ? (p.pmId === currentMemberId || p.faId === currentMemberId) : true;
+        const matchesMyOnly = effectiveFilterMyOnly && currentMemberId ? (p.pmId === currentMemberId || p.faId === currentMemberId || isUserBackupForProject(p.id, currentMemberId)) : true;
         
         const matchesRisk = filterRisk === 'All Risks' || (p.riskLevel || 'Low') === filterRisk;
 
@@ -1860,7 +1877,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                           type="text" 
                           value={p.name} 
                           onChange={e => handleUpdate(p.id, 'name', e.target.value)} 
-                          disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                          disabled={!isAuthorizedToEdit(p)}
                           className="flex-1 min-w-0 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-medium text-[11px] shadow-sm disabled:cursor-not-allowed transition-colors" 
                         />
                         {activeBackup && (
@@ -1959,7 +1976,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                        <select 
                          value={p.pmId} 
                          onChange={e => handleUpdate(p.id, 'pmId', e.target.value)} 
-                         disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                         disabled={!isAuthorizedToEdit(p)}
                          className={cn("w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors", backupPm && "line-through text-slate-400 dark:text-slate-500")}
                        >
                          {p.pmId === '' && <option value="">PM</option>}
@@ -1980,7 +1997,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                        <select 
                          value={p.faId} 
                          onChange={e => handleUpdate(p.id, 'faId', e.target.value)} 
-                         disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                         disabled={!isAuthorizedToEdit(p)}
                          className={cn("w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors", backupFa && "line-through text-slate-400 dark:text-slate-500")}
                        >
                          {p.faId === '' && <option value="">FA</option>}
@@ -2001,7 +2018,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                        <select 
                          value={p.clientSize} 
                          onChange={e => handleUpdate(p.id, 'clientSize', e.target.value as ClientSize)} 
-                         disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                         disabled={!isAuthorizedToEdit(p)}
                          className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 font-bold text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                        >
                          {SIZES.map(s => <option key={s} value={s}>{s}</option>)}
@@ -2012,7 +2029,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                          <select 
                            value={p.stage} 
                            onChange={e => handleUpdate(p.id, 'stage', e.target.value as StageName)} 
-                           disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                           disabled={!isAuthorizedToEdit(p)}
                            className={cn(
                              "w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors",
                              isDelayed && "text-rose-600 dark:text-rose-400 font-bold"
@@ -2035,7 +2052,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                        <select 
                          value={p.integrationType} 
                          onChange={e => handleUpdate(p.id, 'integrationType', e.target.value as IntegrationType)} 
-                         disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                         disabled={!isAuthorizedToEdit(p)}
                          className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded pl-1 pr-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                        >
                          {TYPES.map(s => <option key={s} value={s}>{s}</option>)}
@@ -2045,7 +2062,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                        <select 
                          value={p.riskLevel || 'Low'} 
                          onChange={e => handleRiskChangeIntended(p.id, e.target.value as import('../types').RiskLevel)} 
-                         disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                         disabled={!isAuthorizedToEdit(p)}
                          className={cn(
                            "w-full border border-slate-200 dark:border-transparent rounded pl-1 pr-1 py-0.5 outline-none text-[10px] font-bold disabled:opacity-50 disabled:cursor-not-allowed transition-colors",
                            (!p.riskLevel || p.riskLevel === 'Low') && "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 dark:hover:border-slate-700",
@@ -2065,7 +2082,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                          type="text" 
                          defaultValue={p.currentSituation || ''} 
                          onBlur={e => handleCurrentSituationBlur(p.id, p.currentSituation, e.target.value)} 
-                         disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                         disabled={!isAuthorizedToEdit(p)}
                          placeholder="Current Situation..."
                          className="w-full min-w-[70px] bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1.5 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                        />
@@ -2084,7 +2101,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                handleUpdate(p.id, 'stageStartDate', '');
                              }
                            }} 
-                           disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                           disabled={!isAuthorizedToEdit(p)}
                            className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-cyan-500 rounded px-1 py-0.5 outline-none text-slate-900 dark:text-slate-200 text-[10px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors" style={{ colorScheme: 'auto' }} 
                          />
                        </div>
@@ -2101,7 +2118,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                     </td>
                     <td className="p-1 px-1.5 text-center text-slate-400 dark:text-slate-500">
                       <div className="flex items-center justify-center gap-1">
-                        {(isManager || p.pmId === currentMemberId || p.faId === currentMemberId) && (
+                        {isAuthorizedToEdit(p) && (
                           <>
                             <button 
                               onClick={() => handleComplete(p.id)} 
@@ -2145,7 +2162,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                             </button>
                           </>
                         )}
-                        {isManager || (currentMemberId && (p.pmId === currentMemberId || p.faId === currentMemberId)) ? (
+                        {isAuthorizedToEdit(p) ? (
                           <button onClick={() => handleDelete(p.id)} title="Delete Project" className="hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-500/10 transition-colors">
                             <Trash2 size={14} />
                           </button>
@@ -2174,7 +2191,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                                     handleUpdate(p.id, 'projectStartDate', new Date(val).toISOString());
                                   }
                                 }} 
-                                disabled={!isManager && p.pmId !== currentMemberId && p.faId !== currentMemberId}
+                                disabled={!isAuthorizedToEdit(p)}
                                 className="bg-transparent border border-slate-200 dark:border-slate-700 rounded px-2 py-1 outline-none text-xs text-slate-700 dark:text-slate-300 disabled:opacity-50"
                               />
                             </div>

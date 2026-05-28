@@ -531,7 +531,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                   isActive ? 'border-cyan-500/50 shadow-cyan-500/10' : 'border-slate-200 dark:border-slate-800'
                 }`}
               >
-                <div className="flex justify-between items-start">
+                <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800/60 pb-3">
                   <div className="flex gap-3 items-center">
                     <div className={`p-2 rounded-lg ${isActive ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-400' : isPast ? 'bg-slate-100 dark:bg-slate-800 text-slate-400' : 'bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400'}`}>
                       <Calendar size={20} />
@@ -559,7 +559,8 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                       <Trash2 size={14} className="m-1" />
                     </button>
                   </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {plan.coverages.map(cov => {
                     const p = projects.find(x => x.id === cov.projectId);
                     const originalPm = p ? teamMembers.find(x => x.id === p.pmId) : null;
@@ -639,7 +640,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                       </div>
                     );
                   })}
-                </div>      </div>
+                </div>
               </motion.div>
             );
           })
