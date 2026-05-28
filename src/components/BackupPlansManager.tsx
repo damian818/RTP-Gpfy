@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Project, TeamMember, BackupPlan, BackupCoverage, UserSettings } from '../types';
-import { Plus, Trash2, Calendar, ShieldAlert, CheckCircle2, Loader2, Send, Edit, MessageSquare, Save, Sparkles, List, Layout, Copy, Download } from 'lucide-react';
+import { Plus, Trash2, Calendar, ShieldAlert, CheckCircle2, Loader2, Send, Edit, MessageSquare, Save, Sparkles, List, Layout, Copy, Download, Info } from 'lucide-react';
 import { differenceInDays, format, isWithinInterval, parseISO, eachDayOfInterval, addMonths, subMonths, startOfMonth, endOfMonth, isSameMonth } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
 import { motion } from 'motion/react';
@@ -180,10 +180,10 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
   };
 
   const handleExportCsv = (singlePlan?: BackupPlan) => {
-    // Format: Customer,PM,Backup,Priority,Meetings,Meeting dates,Task,Status,Notes,JIRA Ticket,FA,Leave Start,Leave End
+    // Format: Customer,PM (Regular),Backup PM,Priority,Meetings,Meeting dates,Task,Status,Notes,JIRA Ticket,FA (Regular),Backup FA,Leave Start,Leave End
     const headers = [
-      'Customer', 'PM', 'Backup', 'Priority', 'Meetings', 'Meeting dates', 
-      'Task', 'Status', 'Notes', 'JIRA Ticket', 'FA', 'Leave Start', 'Leave End'
+      'Customer', 'PM (Regular)', 'Backup PM', 'Priority', 'Meetings', 'Meeting dates', 
+      'Task', 'Status', 'Notes', 'JIRA Ticket', 'FA (Regular)', 'Backup FA', 'Leave Start', 'Leave End'
     ];
     
     const rows: string[][] = [headers];
@@ -209,16 +209,11 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
         const originalFa = proj ? teamMembers.find(t => t.id === proj.faId) : null;
         const backupPm = teamMembers.find(x => x.id === cov.backupPmId);
         const backupFa = teamMembers.find(x => x.id === cov.backupFaId);
-        const pmBackupName = backupPm ? backupPm.name : '';
-        const faBackupName = backupFa ? backupFa.name : '';
         
-        // Show backup FA if assigned, otherwise original FA
-        const faOutput = faBackupName || originalFa?.name || '';
-
         const row = [
           proj?.name || '',
           originalPm?.name || '',
-          pmBackupName,
+          backupPm?.name || 'None',
           proj?.riskLevel || 'Mid',
           '', // Meetings usually generated/sync manually or not tracked logically here
           '', // Meeting dates
@@ -226,7 +221,8 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
           proj?.stage || '',
           cov.returnComments || '', // Notes
           proj?.jiraKey ? `https://gappify.atlassian.net/browse/${proj.jiraKey}` : '',
-          faOutput,
+          originalFa?.name || '',
+          backupFa?.name || 'None',
           plan.startDate ? format(parseISO(plan.startDate), 'M/d/yyyy') : '',
           plan.endDate ? format(parseISO(plan.endDate), 'M/d/yyyy') : ''
         ];
@@ -400,7 +396,7 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
             </button>
           </div>
           <button
-            onClick={handleExportCsv}
+            onClick={() => handleExportCsv()}
             className="flex items-center gap-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 px-3 py-2 rounded-lg text-sm font-bold shadow-sm transition-all active:scale-95 whitespace-nowrap"
             title="Export Backup Plans to CSV"
           >
@@ -541,8 +537,8 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                       <Calendar size={20} />
                     </div>
                     <div>
-                      <h3 className="font-bold text-slate-800 dark:text-slate-100 line-clamp-1">{titleName}'s Coverage</h3>
-                      <p className="text-xs text-slate-500">{format(parseISO(plan.startDate), 'MMM d, yyyy')} - {format(parseISO(plan.endDate), 'MMM d, yyyy')}</p>
+                      <h3 className="font-bold text-slate-900 dark:text-slate-100 line-clamp-1">{titleName}'s Coverage</h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold">{format(parseISO(plan.startDate), 'MMM d, yyyy')} - {format(parseISO(plan.endDate), 'MMM d, yyyy')}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -563,28 +559,72 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                       <Trash2 size={14} className="m-1" />
                     </button>
                   </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {plan.coverages.map(cov => {
                     const p = projects.find(x => x.id === cov.projectId);
+                    const originalPm = p ? teamMembers.find(x => x.id === p.pmId) : null;
+                    const originalFa = p ? teamMembers.find(x => x.id === p.faId) : null;
                     const pm = teamMembers.find(x => x.id === cov.backupPmId);
                     const fa = teamMembers.find(x => x.id === cov.backupFaId);
                     
                     return (
-                      <div key={cov.id} className="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-lg py-2 px-3 text-sm">
-                        <div className="flex justify-between items-start sm:items-center flex-col sm:flex-row gap-2 mb-1.5">
-                          <div className="font-semibold text-slate-700 dark:text-slate-200">{p?.name || 'Unknown Project'}</div>
-                          <div className="flex gap-4 text-xs text-slate-600 dark:text-slate-400">
-                             <div><span className="font-semibold">PM:</span> {pm?.name || '-'}</div>
-                             <div><span className="font-semibold">FA:</span> {fa?.name || '-'}</div>
+                      <div key={cov.id} className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl py-3.5 px-4 text-sm space-y-3 shadow-sm">
+                        <div className="flex justify-between items-center border-b border-slate-200 dark:border-slate-800/80 pb-2">
+                          <div className="font-bold text-slate-950 dark:text-slate-100 text-base">{p?.name || 'Unknown Project'}</div>
+                          {p?.riskLevel && (
+                            <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                              p.riskLevel === 'High' ? 'bg-red-100/80 text-red-800 dark:bg-red-950/40 dark:text-red-300' :
+                              p.riskLevel === 'Medium' ? 'bg-amber-100/80 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' :
+                              'bg-green-100/80 text-green-800 dark:bg-green-950/40 dark:text-green-300'
+                            }`}>
+                              {p.riskLevel} Risk
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {/* PM BLOCK */}
+                          <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-150 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Project Manager</div>
+                            <div className="space-y-1 text-xs">
+                              <div className="flex justify-between items-center">
+                                <span className="text-slate-600 dark:text-slate-300">Regular:</span>
+                                <span className="font-bold text-slate-900 dark:text-slate-100">{originalPm?.name || 'None'}</span>
+                              </div>
+                              <div className="flex justify-between items-center pt-1 border-t border-slate-100 dark:border-slate-800/60 mt-1">
+                                <span className="text-slate-600 dark:text-slate-300 font-medium">Backup:</span>
+                                <span className={`font-bold px-1.5 py-0.5 rounded text-[11px] ${pm ? 'bg-cyan-100/80 text-cyan-800 dark:bg-cyan-950/80 dark:text-cyan-300' : 'text-slate-400 dark:text-slate-600 font-normal italic'}`}>
+                                  {pm?.name || 'None Assigned'}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* FA BLOCK */}
+                          <div className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-150 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Functional Analyst</div>
+                            <div className="space-y-1 text-xs">
+                              <div className="flex justify-between items-center">
+                                <span className="text-slate-600 dark:text-slate-300">Regular:</span>
+                                <span className="font-bold text-slate-900 dark:text-slate-100">{originalFa?.name || 'None'}</span>
+                              </div>
+                              <div className="flex justify-between items-center pt-1 border-t border-slate-100 dark:border-slate-800/60 mt-1">
+                                <span className="text-slate-600 dark:text-slate-300 font-medium">Backup:</span>
+                                <span className={`font-bold px-1.5 py-0.5 rounded text-[11px] ${fa ? 'bg-purple-100/80 text-purple-800 dark:bg-purple-950/80 dark:text-purple-300' : 'text-slate-400 dark:text-slate-600 font-normal italic'}`}>
+                                  {fa?.name || 'None Assigned'}
+                                </span>
+                              </div>
+                            </div>
                           </div>
                         </div>
+
                         {cov.actionRequired && (
-                          <div className="text-[11px] text-slate-500 bg-white dark:bg-slate-900 p-1.5 px-2 border border-slate-100 dark:border-slate-800 rounded mb-2">
-                            <span className="font-bold uppercase">Action:</span> {cov.actionRequired}
+                          <div className="text-xs text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 p-2.5 border border-slate-200 dark:border-slate-800/80 rounded-lg">
+                            <span className="font-bold text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-wider block mb-1">Action / Tasks Required:</span>
+                            <div className="font-semibold">{cov.actionRequired}</div>
                           </div>
                         )}
+
                         <input
                            type="text"
                            placeholder="Additional comments or updates..."
@@ -594,12 +634,12 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                                handleUpdateComments(plan.id, cov.id, e.target.value);
                              }
                            }}
-                           className="w-full text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md px-2 py-1.5 outline-none focus:border-cyan-500 transition-colors placeholder:font-normal placeholder:italic placeholder:text-slate-400/70"
+                           className="w-full text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 outline-none focus:border-cyan-500 transition-colors placeholder:font-normal placeholder:italic placeholder:text-slate-400 dark:placeholder:text-slate-500"
                         />
                       </div>
                     );
                   })}
-                </div>
+                </div>      </div>
               </motion.div>
             );
           })
