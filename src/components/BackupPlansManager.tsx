@@ -323,13 +323,13 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
         <th style="min-width: 140px;">Customer / Project</th>
         <th style="min-width: 110px;">Regular PM</th>
         <th style="min-width: 120px;">Backup PM Assignment</th>
+        <th style="min-width: 110px;">Regular FA</th>
+        <th style="min-width: 120px;">Backup FA Assignment</th>
         <th style="min-width: 90px; text-align: center;">Priority</th>
         <th style="min-width: 220px;">Coverage Action Required</th>
         <th style="min-width: 100px;">Stage</th>
         <th style="min-width: 180px;">Notes & Updates</th>
         <th style="min-width: 125px;">Jira Ticket</th>
-        <th style="min-width: 110px;">Regular FA</th>
-        <th style="min-width: 120px;">Backup FA Assignment</th>
       </tr>
     </thead>
     <tbody>
@@ -363,13 +363,13 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
         <td style="font-weight: 600; color: #0f172a;">${proj?.name || 'Unknown Project'}</td>
         <td>${originalPm?.name || '-'}</td>
         <td>${backupPmCell}</td>
+        <td>${originalFa?.name || '-'}</td>
+        <td>${backupFaCell}</td>
         <td style="text-align: center;"><div class="${riskClass}">${riskVal} Risk</div></td>
         <td>${cov.actionRequired || '-'}</td>
         <td style="font-weight: 500;">${proj?.stage || '-'}</td>
         <td style="color: #475569; font-style: italic;">${cov.returnComments || '-'}</td>
         <td>${jiraCell}</td>
-        <td>${originalFa?.name || '-'}</td>
-        <td>${backupFaCell}</td>
       </tr>
 `;
       });
