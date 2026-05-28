@@ -572,13 +572,13 @@ export function BackupPlansManager({ projects, teamMembers, currentUserEmail, us
                       <div key={cov.id} className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl py-3.5 px-4 text-sm space-y-3 shadow-sm">
                         <div className="flex justify-between items-center border-b border-slate-200 dark:border-slate-800/80 pb-2">
                           <div className="font-bold text-slate-950 dark:text-slate-100 text-base">{p?.name || 'Unknown Project'}</div>
-                          {p?.riskLevel && (
+                          {p && (
                             <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
                               p.riskLevel === 'High' ? 'bg-red-100/80 text-red-800 dark:bg-red-950/40 dark:text-red-300' :
                               p.riskLevel === 'Medium' ? 'bg-amber-100/80 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' :
                               'bg-green-100/80 text-green-800 dark:bg-green-950/40 dark:text-green-300'
                             }`}>
-                              {p.riskLevel} Risk
+                              {p.riskLevel || 'Low'} Risk
                             </span>
                           )}
                         </div>
