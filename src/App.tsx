@@ -196,20 +196,21 @@ export default function App() {
 
   const viewProjects = useMemo(() => {
     if (filterMyProjects && currentUserMember) {
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
+      const getLocalTodayString = (): string => {
+        const d = new Date();
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      };
+      const todayStr = getLocalTodayString();
 
       const isUserBackupForProject = (projectId: string, memberId: string): boolean => {
         return (backupPlans || []).some(plan => {
           if (plan.endDate) {
-            try {
-              const endStart = parseISO(plan.endDate);
-              endStart.setHours(0, 0, 0, 0);
-              if (endStart < todayStart) {
-                return false;
-              }
-            } catch (e) {
-              // ignore
+            const cleanEndDate = plan.endDate.substring(0, 10);
+            if (cleanEndDate < todayStr) {
+              return false;
             }
           }
           return (plan.coverages || []).some(cov => 
@@ -1000,7 +1001,7 @@ export default function App() {
             {activeTab === 'team' && (
               <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest mb-1">Team Members</h2>
-                <TeamManager teamMembers={team} onUpdateTeam={handleUpdateTeam} isSaving={isSaving} />
+                <TeamManager teamMembers={team} onUpdateTeam={handleUpdateTeam} isSaving={isSaving} projects={projects} />
               </div>
             )}
 

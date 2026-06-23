@@ -1,12 +1,12 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { TeamMember, Role, AdminRole } from '../types';
+import { TeamMember, Role, AdminRole, Project } from '../types';
 import { Plus, Trash2, Save, AlertCircle, Loader2, Search, Upload, Download, ShieldCheck, User, Users, Settings, X, ExternalLink } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
 import { supabase } from '../lib/supabase';
 
-export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembers: TeamMember[], onUpdateTeam: (t: TeamMember[]) => void, isSaving?: boolean }) {
+export function TeamManager({ teamMembers, onUpdateTeam, isSaving, projects = [] }: { teamMembers: TeamMember[], onUpdateTeam: (t: TeamMember[]) => void, isSaving?: boolean, projects?: Project[] }) {
   const [localTeam, setLocalTeam] = useState<TeamMember[]>(teamMembers);
 
   // Sync with props when coming from API
@@ -28,6 +28,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
   const [newMemberJiraName, setNewMemberJiraName] = useState('');
   const [newMemberRoles, setNewMemberRoles] = useState<Role[]>(['PM']);
   const [newMemberAdminRole, setNewMemberAdminRole] = useState<AdminRole>('System User');
+  const [newMemberAccessibleProjects, setNewMemberAccessibleProjects] = useState<string[]>([]);
 
   const [googleClientId, setGoogleClientId] = useState(() => localStorage.getItem('googleClientId') || '');
   const [googleClientSecret, setGoogleClientSecret] = useState(() => localStorage.getItem('googleClientSecret') || '');
@@ -98,7 +99,8 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
       jiraName: newMemberJiraName.trim() || newMemberName.trim(), // Auto-fill with name if empty
       roles: newMemberRoles,
       adminRole: newMemberAdminRole,
-      isActive: true
+      isActive: true,
+      accessibleProjects: newMemberRoles.includes('customer') ? newMemberAccessibleProjects : undefined
     };
     setLocalTeam([newMember, ...localTeam]);
     setNewMemberName('');
@@ -107,6 +109,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
     setNewMemberJiraName('');
     setNewMemberRoles(['PM']);
     setNewMemberAdminRole('System User');
+    setNewMemberAccessibleProjects([]);
     setIsAddModalOpen(false);
     if (error) setError(null);
   };
@@ -600,7 +603,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                   <div>
                     <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Member Roles (Select all that apply)</label>
                     <div className="flex gap-3 mb-4">
-                      {(['PM', 'FA'] as Role[]).map(role => (
+                      {(['PM', 'FA', 'customer'] as Role[]).map(role => (
                         <button
                           key={role}
                           onClick={() => {
@@ -611,7 +614,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                             );
                           }}
                           className={cn(
-                            "flex-1 py-3 px-4 rounded-xl text-sm font-bold border transition-all",
+                            "flex-1 py-3 px-4 rounded-xl text-sm font-bold border transition-all capitalize",
                             newMemberRoles.includes(role)
                               ? "bg-cyan-50 border-cyan-500 text-cyan-600 dark:bg-cyan-900/20 shadow-sm shadow-cyan-500/10"
                               : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700"
@@ -622,6 +625,39 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                       ))}
                     </div>
                   </div>
+
+                  {newMemberRoles.includes('customer') && (
+                    <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3 mb-4 space-y-2">
+                      <label className="block text-[10px] uppercase font-bold text-slate-500">Accessible Onboarding Projects</label>
+                      <p className="text-[11px] text-slate-400">Select which projects this external customer user is permitted to access.</p>
+                      <div className="max-h-32 overflow-y-auto space-y-1.5 border border-slate-200 dark:border-slate-700/50 p-2 rounded bg-white dark:bg-slate-900">
+                        {projects.length === 0 ? (
+                          <div className="text-xs text-slate-400 italic">No projects available in the roster.</div>
+                        ) : (
+                          projects.map(p => {
+                            const isChecked = newMemberAccessibleProjects.includes(p.id);
+                            return (
+                              <label key={p.id} className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 p-1 rounded">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => {
+                                    setNewMemberAccessibleProjects(prev =>
+                                      isChecked
+                                        ? prev.filter(id => id !== p.id)
+                                        : [...prev, p.id]
+                                    );
+                                  }}
+                                  className="accent-cyan-600 rounded"
+                                />
+                                <span>{p.name}</span>
+                              </label>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">System Permissions</label>
@@ -707,15 +743,52 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving }: { teamMembe
                   <input type="text" value={t.gChatUserId || ''} readOnly placeholder="ID..." className="w-full bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-transparent opacity-70 cursor-not-allowed rounded px-2 py-1 outline-none text-slate-900 dark:text-slate-200 font-mono text-xs" />
                 </td>
                 <td className="p-2">
-                  <div className="flex gap-4">
-                    <label className="flex items-center gap-1 cursor-pointer">
-                      <input type="checkbox" checked={t.roles.includes('PM')} onChange={e => handleRoleChange(t.id, 'PM', e.target.checked)} className="accent-cyan-600" />
-                      <span className="text-slate-700 dark:text-slate-300">PM</span>
-                    </label>
-                    <label className="flex items-center gap-1 cursor-pointer">
-                      <input type="checkbox" checked={t.roles.includes('FA')} onChange={e => handleRoleChange(t.id, 'FA', e.target.checked)} className="accent-cyan-600" />
-                      <span className="text-slate-700 dark:text-slate-300">FA</span>
-                    </label>
+                  <div className="flex flex-col gap-1">
+                    <div className="flex gap-3">
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input type="checkbox" checked={t.roles.includes('PM')} onChange={e => handleRoleChange(t.id, 'PM', e.target.checked)} className="accent-cyan-600" />
+                        <span className="text-slate-700 dark:text-slate-300">PM</span>
+                      </label>
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input type="checkbox" checked={t.roles.includes('FA')} onChange={e => handleRoleChange(t.id, 'FA', e.target.checked)} className="accent-cyan-600" />
+                        <span className="text-slate-700 dark:text-slate-300">FA</span>
+                      </label>
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input type="checkbox" checked={t.roles.includes('customer')} onChange={e => handleRoleChange(t.id, 'customer', e.target.checked)} className="accent-cyan-600" />
+                        <span className="text-slate-700 dark:text-slate-300">Customer</span>
+                      </label>
+                    </div>
+                    {t.roles.includes('customer') && (
+                      <div className="mt-1 text-[11px] text-slate-500">
+                        <span className="font-semibold block mb-0.5 text-[9px] uppercase text-slate-400">Projects:</span>
+                        <div className="flex flex-wrap gap-1 max-w-[200px]">
+                          {projects.map(p => {
+                            const isAllowed = t.accessibleProjects?.includes(p.id);
+                            return (
+                              <button
+                                key={p.id}
+                                title={isAllowed ? "Remove access" : "Grant access"}
+                                onClick={() => {
+                                  const currentAccessible = t.accessibleProjects || [];
+                                  const nextAccessible = currentAccessible.includes(p.id)
+                                    ? currentAccessible.filter(id => id !== p.id)
+                                    : [...currentAccessible, p.id];
+                                  setLocalTeam(prev => prev.map(member => member.id === t.id ? { ...member, accessibleProjects: nextAccessible } : member));
+                                }}
+                                className={cn(
+                                  "px-1.5 py-0.5 rounded text-[10px] border transition-colors cursor-pointer",
+                                  isAllowed
+                                    ? "bg-cyan-50 dark:bg-cyan-900/30 text-cyan-600 border-cyan-200 dark:border-cyan-800 font-bold"
+                                    : "bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700"
+                                )}
+                              >
+                                {p.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </td>
                 <td className="p-2">

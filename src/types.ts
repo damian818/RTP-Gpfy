@@ -2,7 +2,7 @@ export type ClientSize = 'Enterprise' | 'Mid-Market';
 export type IntegrationType = 'GPFY Integration' | 'Customer Integration' | 'Mixed Integration';
 export type StageName = string;
 
-export type Role = 'PM' | 'FA';
+export type Role = 'PM' | 'FA' | 'customer';
 export type AdminRole = 'System Manager' | 'System User';
 
 export interface TeamMember {
@@ -14,6 +14,7 @@ export interface TeamMember {
   isActive: boolean;
   gChatUserId?: string;
   jiraName?: string; // Matching JIRA Name
+  accessibleProjects?: string[]; // Project IDs/names that this customer user can access
 }
 
 export interface UserSettings {

@@ -14,19 +14,20 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
 
   const isUserBackupForProject = (projectId: string, memberId?: string): boolean => {
     if (!memberId) return false;
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
+    const getLocalTodayString = (): string => {
+      const d = new Date();
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+    const todayStr = getLocalTodayString();
 
     return (backupPlans || []).some(plan => {
       if (plan.endDate) {
-        try {
-          const endStart = parseISO(plan.endDate);
-          endStart.setHours(0, 0, 0, 0);
-          if (endStart < todayStart) {
-            return false;
-          }
-        } catch (e) {
-          // Fallback if parsing fails
+        const cleanEndDate = plan.endDate.substring(0, 10);
+        if (cleanEndDate < todayStr) {
+          return false;
         }
       }
       return (plan.coverages || []).some(cov => 

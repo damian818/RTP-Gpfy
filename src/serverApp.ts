@@ -695,6 +695,69 @@ async function queryDb(tableName: string, operation: 'select' | 'insert' | 'upda
   return { success: false, isSupabase: false };
 }
 
+// Helper functions to get Project Roster context from Supabase or Fallback
+async function getProjectsFromAppState(): Promise<any[]> {
+  try {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('app_state')
+        .select('projects')
+        .eq('id', 1)
+        .maybeSingle();
+      if (!error && data && Array.isArray(data.projects) && data.projects.length > 0) {
+        return data.projects;
+      }
+    }
+  } catch (err) {
+    console.warn('Could not fetch projects from Supabase app_state:', err);
+  }
+
+  try {
+    if (fs.existsSync(path.join(process.cwd(), 'db.json'))) {
+      const content = fs.readFileSync(path.join(process.cwd(), 'db.json'), 'utf8');
+      const db = JSON.parse(content);
+      if (Array.isArray(db.projects)) {
+        return db.projects;
+      }
+    }
+  } catch (err) {
+    console.warn('Could not read db.json for fallback projects:', err);
+  }
+  return [];
+}
+
+async function getTeamFromAppState(): Promise<any[]> {
+  try {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('app_state')
+        .select('team')
+        .eq('id', 1)
+        .maybeSingle();
+      if (!error && data && Array.isArray(data.team) && data.team.length > 0) {
+        return data.team;
+      }
+    }
+  } catch (err) {
+    console.warn('Could not fetch team from Supabase app_state:', err);
+  }
+
+  try {
+    if (fs.existsSync(path.join(process.cwd(), 'db.json'))) {
+      const content = fs.readFileSync(path.join(process.cwd(), 'db.json'), 'utf8');
+      const db = JSON.parse(content);
+      if (Array.isArray(db.team)) {
+        return db.team;
+      }
+    }
+  } catch (err) {
+    console.warn('Could not read db.json for fallback team:', err);
+  }
+  return [];
+}
+
 // Authentication & Tenant Role-Resolver Middleware
 async function gappifyAuthMiddleware(req: any, res: any, next: any) {
   try {
@@ -725,20 +788,36 @@ async function gappifyAuthMiddleware(req: any, res: any, next: any) {
     const cleanEmail = String(email).trim().toLowerCase();
     const domain = cleanEmail.split('@')[1] || '';
 
-    // Load registered users & tenants directory
+    // Load registered database users, team roster, & tenants
     const usersResult = await queryDb('gappify_users', 'select');
     const customersResult = await queryDb('gappify_customers', 'select');
+    const rosterTeam = await getTeamFromAppState();
 
     const registeredUsers = usersResult.data || [];
     const customers = customersResult.data || [];
 
+    // Find in manual gappify_users table OR team members roster
     const foundUser = registeredUsers.find((u: any) => u.email.trim().toLowerCase() === cleanEmail);
+    const rosterUser = rosterTeam.find((u: any) => (u.email || '').trim().toLowerCase() === cleanEmail);
+
     let role = 'customer_user';
     let customerId: string | null = null;
+    let accessibleProjects: string[] = [];
 
-    if (foundUser) {
+    if (rosterUser) {
+      if (rosterUser.roles.includes('customer')) {
+        role = rosterUser.adminRole === 'System Manager' ? 'customer_admin' : 'customer_user';
+        accessibleProjects = rosterUser.accessibleProjects || [];
+        customerId = accessibleProjects[0] || null;
+      } else {
+        // Gappify internal member
+        role = rosterUser.adminRole === 'System Manager' ? 'gappify_admin' : 'gappify_member';
+        customerId = null;
+      }
+    } else if (foundUser) {
       role = foundUser.role;
       customerId = foundUser.customer_id;
+      if (customerId) accessibleProjects = [customerId];
     } else if (domain === 'gappify.com') {
       role = (cleanEmail === 'damian@gappify.com') ? 'gappify_admin' : 'gappify_member';
       customerId = null;
@@ -748,18 +827,21 @@ async function gappifyAuthMiddleware(req: any, res: any, next: any) {
       if (matchingCustomer) {
         role = 'customer_user';
         customerId = matchingCustomer.id;
+        accessibleProjects = [customerId];
       } else {
-        // Unknown domain fallback for testing (guest customer admin to allow easy playground testing)
+        // Unknown domain fallback for testing
         role = 'customer_user';
         customerId = 'customer-acme'; 
+        accessibleProjects = [customerId];
       }
     }
 
     req.user = {
       email: cleanEmail,
-      name: name || cleanEmail.split('@')[0],
+      name: name || (rosterUser ? rosterUser.name : cleanEmail.split('@')[0]),
       role,
-      customerId
+      customerId,
+      accessibleProjects
     };
     next();
   } catch (error: any) {
@@ -779,11 +861,10 @@ function enforceAccessControl(user: any, actionItem: any, actionType: 'read' | '
   }
 
   // Tenant bound checks
-  if (!user.customerId) {
-    throw new Error('403 Forbidden: Customer domain context is missing.');
-  }
+  const isAccessible = user.accessibleProjects && user.accessibleProjects.includes(actionItem.customer_id);
+  const isDirectMatch = user.customerId && actionItem.customer_id === user.customerId;
 
-  if (actionItem && actionItem.customer_id !== user.customerId) {
+  if (!isAccessible && !isDirectMatch) {
     throw new Error('403 Forbidden: Cross-tenant data boundary restriction. You are not authorized to view or edit this resource.');
   }
 
@@ -860,7 +941,36 @@ async function logStateChangesAndNotify(
 
     const actionText = oldItem ? `updated (Changes: ${changes.join(', ') || 'No primary fields changed'})` : 'created';
 
-    // Email alert simulate
+    // Fetch project-specific Gappify team members (PM & FA) for targeted notifications
+    let pmEmail = 'pm@gappify.com';
+    let pmName = 'Project Manager';
+    let faEmail = 'fa@gappify.com';
+    let faName = 'Functional Analyst';
+    let matchedProjectName = finalItem.customer_id;
+
+    try {
+      const projectsList = await getProjectsFromAppState();
+      const teamList = await getTeamFromAppState();
+
+      const matchedProj = projectsList.find((p: any) => p.id === finalItem.customer_id);
+      if (matchedProj) {
+        matchedProjectName = matchedProj.name || matchedProjectName;
+        const pmMember = teamList.find((t: any) => t.id === matchedProj.pmId);
+        if (pmMember) {
+          pmEmail = pmMember.email || pmEmail;
+          pmName = pmMember.name || pmName;
+        }
+        const faMember = teamList.find((t: any) => t.id === matchedProj.faId);
+        if (faMember) {
+          faEmail = faMember.email || faEmail;
+          faName = faMember.name || faName;
+        }
+      }
+    } catch (teamErr) {
+      console.warn('Could not resolve project team details for notifications:', teamErr);
+    }
+
+    // Email alert simulate for Owner
     const emailNotifId = 'notif-email-' + Math.random().toString(36).substr(2, 9);
     await queryDb('gappify_notifications', 'insert', {
       values: {
@@ -870,6 +980,36 @@ async function logStateChangesAndNotify(
         recipient: finalOwnerEmail,
         title: `📧 [Gappify Implementation Alert] Task "${finalTitle}" ${oldItem ? 'Modified' : 'Assigned'}`,
         message: `Hello ${finalOwnerName},\n\nA task under your tenant assignment has been ${actionText} by ${user.name} (${user.email}).\n\n📝 Title: ${finalTitle}\n📅 Deadline: ${finalDeadline}\n📈 Status: ${finalStatus}\n🔗 Jira Key: ${finalJiraLink}\n\nThis is a secure system dispatch from the ERP Onboarding Implementation Tracker.`,
+        status: 'sent',
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    // Targeted PM notification
+    const pmNotifId = 'notif-email-pm-' + Math.random().toString(36).substr(2, 9);
+    await queryDb('gappify_notifications', 'insert', {
+      values: {
+        id: pmNotifId,
+        action_id: actionId,
+        type: 'email',
+        recipient: pmEmail,
+        title: `📧 [Project Manager Alert] Task "${finalTitle}" ${oldItem ? 'Modified' : 'Assigned'} - Project: ${matchedProjectName}`,
+        message: `Hello ${pmName} (Project Manager),\n\nAs the assigned Project Manager for "${matchedProjectName}", you are being notified that task "${finalTitle}" has been ${actionText} by ${user.name} (${user.email}).\n\n📝 Title: ${finalTitle}\n👤 Owner: ${finalOwnerName} (<${finalOwnerEmail}>)\n📅 Deadline: ${finalDeadline}\n📈 Status: ${finalStatus}\n🔗 Jira Key: ${finalJiraLink}\n\nThis is a team-addressed alert from the ERP Onboarding Implementation Tracker.`,
+        status: 'sent',
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    // Targeted FA notification
+    const faNotifId = 'notif-email-fa-' + Math.random().toString(36).substr(2, 9);
+    await queryDb('gappify_notifications', 'insert', {
+      values: {
+        id: faNotifId,
+        action_id: actionId,
+        type: 'email',
+        recipient: faEmail,
+        title: `📧 [Functional Analyst Alert] Task "${finalTitle}" ${oldItem ? 'Modified' : 'Assigned'} - Project: ${matchedProjectName}`,
+        message: `Hello ${faName} (Functional Analyst),\n\nAs the assigned Functional Analyst for "${matchedProjectName}", you are being notified that task "${finalTitle}" has been ${actionText} by ${user.name} (${user.email}).\n\n📝 Title: ${finalTitle}\n👤 Owner: ${finalOwnerName} (<${finalOwnerEmail}>)\n📅 Deadline: ${finalDeadline}\n📈 Status: ${finalStatus}\n🔗 Jira Key: ${finalJiraLink}\n\nThis is a team-addressed alert from the ERP Onboarding Implementation Tracker.`,
         status: 'sent',
         timestamp: new Date().toISOString()
       }
@@ -988,14 +1128,35 @@ app.post('/api/gappify/statuses', gappifyAuthMiddleware, async (req: any, res) =
 
 // GET Customers (Tenants)
 app.get('/api/gappify/customers', gappifyAuthMiddleware, async (req: any, res) => {
+  // Load standard customers
   const result = await queryDb('gappify_customers', 'select');
-  const allCustomers = result.data || [];
+  const staticCustomers = result.data || [];
+
+  // Load projects from the Project Roster to use as dynamic customer tenants
+  const projects = await getProjectsFromAppState();
+  const dynamicCustomers = projects.map((p: any) => ({
+    id: p.id,
+    name: p.name,
+    domain: (p.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '.com'
+  }));
+
+  // Merge them, giving preference to dynamic projects, and avoiding ID duplication
+  const mergedCustomers = [...dynamicCustomers];
+  staticCustomers.forEach((sc: any) => {
+    if (!mergedCustomers.some(mc => mc.id === sc.id)) {
+      mergedCustomers.push(sc);
+    }
+  });
 
   if (req.user.role === 'gappify_admin' || req.user.role === 'gappify_member') {
-    res.json(allCustomers);
+    res.json(mergedCustomers);
   } else {
-    // Restricted to own tenant
-    const restricted = allCustomers.filter((c: any) => c.id === req.user.customerId);
+    // Restricted to user's assigned projects/customerId
+    const restricted = mergedCustomers.filter((c: any) => {
+      const isAccessible = req.user.accessibleProjects && req.user.accessibleProjects.includes(c.id);
+      const isDirectMatch = req.user.customerId && c.id === req.user.customerId;
+      return isAccessible || isDirectMatch;
+    });
     res.json(restricted);
   }
 });
