@@ -19,6 +19,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { supabase } from './lib/supabase';
 import { Login } from './components/Login';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
+import { ActionTracker } from './components/ActionTracker';
 
 import { DrillDownList } from './components/DrillDownList';
 
@@ -102,7 +103,7 @@ export default function App() {
   const [authChecking, setAuthChecking] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'projects' | 'reports' | 'matrix' | 'team' | 'settings' | 'backups'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'projects' | 'reports' | 'matrix' | 'team' | 'settings' | 'backups' | 'action_tracker'>('dashboard');
   // States
   const [projects, setProjects] = useState<Project[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
@@ -339,12 +340,10 @@ export default function App() {
       const currentUser = session?.user ?? null;
       
       if (currentUser && currentUser.email) {
-        if (currentUser.email.endsWith(`@${REQUIRED_DOMAIN}`)) {
-          setUser(currentUser);
-        } else {
-          // Access denied - wrong domain
-          supabase.auth.signOut();
-          setAuthError(`Access restricted to @${REQUIRED_DOMAIN} members only.`);
+        setUser(currentUser);
+        const domain = currentUser.email.toLowerCase().split('@')[1];
+        if (domain !== 'gappify.com') {
+          setActiveTab('action_tracker');
         }
       }
       setAuthChecking(false);
@@ -353,13 +352,11 @@ export default function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       const currentUser = session?.user ?? null;
       if (currentUser && currentUser.email) {
-        if (currentUser.email.endsWith(`@${REQUIRED_DOMAIN}`)) {
-          setUser(currentUser);
-          setAuthError(null);
-        } else {
-          supabase.auth.signOut();
-          setAuthError(`Access restricted to @${REQUIRED_DOMAIN} members only.`);
-          setUser(null);
+        setUser(currentUser);
+        setAuthError(null);
+        const domain = currentUser.email.toLowerCase().split('@')[1];
+        if (domain !== 'gappify.com') {
+          setActiveTab('action_tracker');
         }
       } else {
         setUser(null);
@@ -564,36 +561,44 @@ export default function App() {
 
         <div className="flex-1 overflow-y-auto py-4 px-3 space-y-1.5">
           {!isDesktopSidebarCollapsed && <h2 className="px-2 text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1 whitespace-nowrap">Main Menu</h2>}
-          <button title="Dashboard" onClick={() => { setActiveTab('dashboard'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'dashboard' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <LayoutDashboard size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Dashboard</span>}
-          </button>
-          <button title="Project Roster" onClick={() => { setActiveTab('projects'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'projects' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <ListTodo size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Project Roster</span>}
-          </button>
-          
-          <button title="Backup Plans" onClick={() => { setActiveTab('backups'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'backups' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <Umbrella size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Backup Plans</span>}
-          </button>
-
-          {isManager && (
-            <button title="Performance Reports" onClick={() => { setActiveTab('reports'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'reports' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-              <BarChart3 size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Performance Reports</span>}
-            </button>
-          )}
-          
-          {isManager && (
+          {user?.email?.toLowerCase().endsWith('@gappify.com') && (
             <>
-              <button title="Team Members" onClick={() => { setActiveTab('team'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'team' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-                <Users size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Team Members</span>}
+              <button title="Dashboard" onClick={() => { setActiveTab('dashboard'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'dashboard' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                <LayoutDashboard size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Dashboard</span>}
               </button>
-              <button title="Standards Matrix" onClick={() => { setActiveTab('matrix'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'matrix' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-                <TableProperties size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Standards Matrix</span>}
+              <button title="Project Roster" onClick={() => { setActiveTab('projects'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'projects' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                <ListTodo size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Project Roster</span>}
+              </button>
+              
+              <button title="Backup Plans" onClick={() => { setActiveTab('backups'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'backups' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                <Umbrella size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Backup Plans</span>}
+              </button>
+
+              {isManager && (
+                <button title="Performance Reports" onClick={() => { setActiveTab('reports'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'reports' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                  <BarChart3 size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Performance Reports</span>}
+                </button>
+              )}
+              
+              {isManager && (
+                <>
+                  <button title="Team Members" onClick={() => { setActiveTab('team'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'team' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                    <Users size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Team Members</span>}
+                  </button>
+                  <button title="Standards Matrix" onClick={() => { setActiveTab('matrix'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'matrix' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                    <TableProperties size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Standards Matrix</span>}
+                  </button>
+                </>
+              )}
+
+              <button title="Settings" onClick={() => { setActiveTab('settings'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'settings' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+                <Settings2 size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Settings</span>}
               </button>
             </>
           )}
 
-          <button title="Settings" onClick={() => { setActiveTab('settings'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'settings' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
-            <Settings2 size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Settings</span>}
+          <button title="Action Log Tracker" onClick={() => { setActiveTab('action_tracker'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'action_tracker' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <ClipboardList size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Action Tracker</span>}
           </button>
         </div>
 
@@ -1018,6 +1023,10 @@ export default function App() {
                   onUpdatePlans={setBackupPlans}
                 />
               </div>
+            )}
+
+            {activeTab === 'action_tracker' && (
+              <ActionTracker currentUser={user} />
             )}
 
             {activeTab === 'settings' && (

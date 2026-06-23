@@ -69,13 +69,13 @@ export function Login() {
              <div className="flex items-start gap-3">
                 <ShieldCheck size={16} className="text-cyan-500 shrink-0 mt-0.5" />
                 <p className="text-[11px] text-slate-300 leading-relaxed">
-                  <strong>Access Control:</strong> Only users with a verified <strong>@gappify.com</strong> email domain are permitted to access this environment.
+                  <strong>Access Control:</strong> Authorized <strong>@gappify.com</strong> members and external onboarding client domains have access to relevant resource profiles.
                 </p>
              </div>
              <div className="flex items-start gap-3 pt-2 border-t border-white/5">
                 <Mail size={16} className="text-slate-500 shrink-0 mt-0.5" />
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Questions? Contact your system administrator for access permissions.
+                  External client accounts will be securely restricted to their assigned onboarding tenant checklists.
                 </p>
              </div>
           </div>

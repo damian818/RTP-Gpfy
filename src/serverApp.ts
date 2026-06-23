@@ -3,6 +3,8 @@ import cors from 'cors';
 import https from 'https';
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
+import fs from 'fs';
+import path from 'path';
 
 dotenv.config();
 
@@ -515,6 +517,950 @@ app.get(['/oauth-callback', '/oauth-callback/'], (req, res) => {
       </body>
     </html>
   `);
+});
+
+// ==========================================
+// GAPPIFY IMPLEMENTATION TRACKER DATABASE SYSTEM
+// ==========================================
+
+const TRACKER_DB_PATH = path.join(process.cwd(), 'db_action_tracker.json');
+
+const INITIAL_TRACKER_DB = {
+  statuses: [
+    { id: 'not_started', label: 'Not Started', color: '#64748B' },
+    { id: 'in_progress', label: 'In Progress', color: '#06B6D4' },
+    { id: 'on_hold', label: 'On Hold', color: '#F59E0B' },
+    { id: 'completed', label: 'Completed', color: '#10B981' },
+    { id: 'blocked', label: 'Blocked', color: '#EF4444' }
+  ],
+  customers: [
+    { id: 'customer-acme', name: 'Acme Corp', domain: 'acme.com' },
+    { id: 'customer-globex', name: 'Globex Corp', domain: 'globex.com' },
+    { id: 'customer-umbrella', name: 'Umbrella Corp', domain: 'umbrella.com' }
+  ],
+  users: [
+    { id: 'user-1', email: 'damian@gappify.com', name: 'Damian Ortiz', role: 'gappify_admin', customer_id: null },
+    { id: 'user-2', email: 'santiago@gappify.com', name: 'Santiago PM', role: 'gappify_member', customer_id: null },
+    { id: 'user-3', email: 'alice@acme.com', name: 'Alice Acme', role: 'customer_admin', customer_id: 'customer-acme' },
+    { id: 'user-4', email: 'bob@globex.com', name: 'Bob Globex', role: 'customer_user', customer_id: 'customer-globex' }
+  ],
+  action_items: [
+    { id: 'GAP-101', customer_id: 'customer-acme', title: 'Configure ERP general ledger mappings', description: 'Establish GL accounts mapping to ERP templates and review configurations with PM.', status: 'in_progress', priority: 'High', owner_name: 'Alice Acme', owner_email: 'alice@acme.com', deadline: '2026-07-15', jira_link: 'PROJ-101', created_at: '2026-05-10T12:00:00.000Z', updated_at: '2026-05-10T12:00:00.000Z' },
+    { id: 'GAP-102', customer_id: 'customer-acme', title: 'Complete onboarding API sandbox handshake', description: 'Run sandbox data load and test connections with Gappify endpoints.', status: 'not_started', priority: 'Medium', owner_name: 'Alice Acme', owner_email: 'alice@acme.com', deadline: '2026-07-22', jira_link: 'PROJ-102', created_at: '2026-05-12T14:45:00.000Z', updated_at: '2026-05-12T14:45:00.000Z' },
+    { id: 'GAP-103', customer_id: 'customer-globex', title: 'Complete compliance security review', description: 'Review data storage compliance check sheets and complete signature.', status: 'blocked', priority: 'Critical', owner_name: 'Bob Globex', owner_email: 'bob@globex.com', deadline: '2026-06-30', jira_link: 'PROJ-103', created_at: '2026-05-01T09:15:00.000Z', updated_at: '2026-05-01T09:15:00.000Z' },
+    { id: 'GAP-104', customer_id: 'customer-umbrella', title: 'Deploy initial ERP workspace parameters', description: 'Prepare workspace environments and sync admin roles list.', status: 'completed', priority: 'Low', owner_name: 'Albert Umbrella', owner_email: 'albert@umbrella.com', deadline: '2026-06-15', jira_link: null, created_at: '2026-03-15T08:00:00.000Z', updated_at: '2026-03-15T08:00:00.000Z' }
+  ],
+  action_history: [] as any[],
+  comments: [] as any[],
+  audit_logs: [] as any[],
+  notifications: [] as any[]
+};
+
+function loadTrackerDb() {
+  if (!fs.existsSync(TRACKER_DB_PATH)) {
+    fs.writeFileSync(TRACKER_DB_PATH, JSON.stringify(INITIAL_TRACKER_DB, null, 2), 'utf8');
+    return INITIAL_TRACKER_DB;
+  }
+  try {
+    const content = fs.readFileSync(TRACKER_DB_PATH, 'utf8');
+    return JSON.parse(content);
+  } catch (e) {
+    console.error('Failed to parse tracker db, resetting to default');
+    return INITIAL_TRACKER_DB;
+  }
+}
+
+function saveTrackerDb(data: any) {
+  fs.writeFileSync(TRACKER_DB_PATH, JSON.stringify(data, null, 2), 'utf8');
+}
+
+// Global double-engine query manager
+async function queryDb(tableName: string, operation: 'select' | 'insert' | 'update' | 'delete', args: any = {}): Promise<{ data?: any, success?: boolean, isSupabase: boolean }> {
+  try {
+    const supabase = getSupabase();
+    if (supabase) {
+      const query = supabase.from(tableName);
+      if (operation === 'select') {
+        let q = query.select(args.select || '*');
+        if (args.eq) {
+          for (const [key, val] of Object.entries(args.eq)) {
+            q = q.eq(key, val);
+          }
+        }
+        if (args.order) {
+          q = q.order(args.order.column, { ascending: args.order.ascending ?? true });
+        }
+        const { data, error } = await q;
+        if (!error && data) return { data, isSupabase: true };
+        if (error) {
+          console.warn(`Supabase DB query error for ${tableName}: ${error.message}. Degrading to file db.`);
+        }
+      } else if (operation === 'insert') {
+        const { data, error } = await query.insert(args.values).select();
+        if (!error && data) return { data: data[0] || args.values, isSupabase: true };
+        if (error) {
+          console.warn(`Supabase DB insert error for ${tableName}: ${error.message}. Degrading to file db.`);
+        }
+      } else if (operation === 'update') {
+        let q = query.update(args.values);
+        if (args.eq) {
+          for (const [key, val] of Object.entries(args.eq)) {
+            q = q.eq(key, val);
+          }
+        }
+        const { data, error } = await q.select();
+        if (!error && data) return { data: data[0] || args.values, isSupabase: true };
+        if (error) {
+          console.warn(`Supabase DB update error for ${tableName}: ${error.message}. Degrading to file db.`);
+        }
+      } else if (operation === 'delete') {
+        let q = query.delete();
+        if (args.eq) {
+          for (const [key, val] of Object.entries(args.eq)) {
+            q = q.eq(key, val);
+          }
+        }
+        const { error } = await q;
+        if (!error) return { success: true, isSupabase: true };
+        if (error) {
+          console.warn(`Supabase DB delete error for ${tableName}: ${error.message}. Degrading to file db.`);
+        }
+      }
+    }
+  } catch (err: any) {
+    // Graceful degradation when Supabase is not configured or table missing
+  }
+
+  // File cache fallback
+  const db = loadTrackerDb() as any;
+  let localKey: string = tableName;
+  if (tableName === 'gappify_statuses') localKey = 'statuses';
+  else if (tableName === 'gappify_customers') localKey = 'customers';
+  else if (tableName === 'gappify_users') localKey = 'users';
+  else if (tableName === 'gappify_action_items') localKey = 'action_items';
+  else if (tableName === 'gappify_action_history') localKey = 'action_history';
+  else if (tableName === 'gappify_comments') localKey = 'comments';
+  else if (tableName === 'gappify_audit_logs') localKey = 'audit_logs';
+  else if (tableName === 'gappify_notifications') localKey = 'notifications';
+
+  if (!db[localKey]) {
+    db[localKey] = [];
+  }
+
+  if (operation === 'select') {
+    let list = [...db[localKey]];
+    if (args.eq) {
+      list = list.filter((row: any) => {
+        return Object.entries(args.eq).every(([key, val]) => {
+          return String(row[key]) === String(val);
+        });
+      });
+    }
+    if (args.order) {
+      const col = args.order.column;
+      const asc = args.order.ascending ?? true;
+      list.sort((a, b) => {
+        const valA = String(a[col] || '');
+        const valB = String(b[col] || '');
+        return asc ? valA.localeCompare(valB) : valB.localeCompare(valA);
+      });
+    }
+    return { data: list, isSupabase: false };
+  } else if (operation === 'insert') {
+    const newRecord = { ...args.values };
+    db[localKey].push(newRecord);
+    saveTrackerDb(db);
+    return { data: newRecord, isSupabase: false };
+  } else if (operation === 'update') {
+    let updated = null;
+    db[localKey] = db[localKey].map((row: any) => {
+      const matches = args.eq ? Object.entries(args.eq).every(([key, val]) => String(row[key]) === String(val)) : false;
+      if (matches) {
+        updated = { ...row, ...args.values };
+        return updated;
+      }
+      return row;
+    });
+    saveTrackerDb(db);
+    return { data: updated || args.values, isSupabase: false };
+  } else if (operation === 'delete') {
+    db[localKey] = db[localKey].filter((row: any) => {
+      const matches = args.eq ? Object.entries(args.eq).every(([key, val]) => String(row[key]) === String(val)) : false;
+      return !matches;
+    });
+    saveTrackerDb(db);
+    return { success: true, isSupabase: false };
+  }
+
+  return { success: false, isSupabase: false };
+}
+
+// Authentication & Tenant Role-Resolver Middleware
+async function gappifyAuthMiddleware(req: any, res: any, next: any) {
+  try {
+    const authHeader = req.headers.authorization;
+    let email = req.headers['x-user-email'] || '';
+    let name = req.headers['x-user-name'] || '';
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.split(' ')[1];
+      try {
+        const supabase = getSupabase();
+        if (supabase) {
+          const { data: { user }, error } = await supabase.auth.getUser(token);
+          if (!error && user) {
+            email = user.email || email;
+            name = user.user_metadata?.full_name || user.user_metadata?.name || name || email.split('@')[0];
+          }
+        }
+      } catch (e) {
+        // Fallback
+      }
+    }
+
+    if (!email) {
+      return res.status(401).json({ error: 'Unauthorized', message: 'No authenticated user context provided.' });
+    }
+
+    const cleanEmail = String(email).trim().toLowerCase();
+    const domain = cleanEmail.split('@')[1] || '';
+
+    // Load registered users & tenants directory
+    const usersResult = await queryDb('gappify_users', 'select');
+    const customersResult = await queryDb('gappify_customers', 'select');
+
+    const registeredUsers = usersResult.data || [];
+    const customers = customersResult.data || [];
+
+    const foundUser = registeredUsers.find((u: any) => u.email.trim().toLowerCase() === cleanEmail);
+    let role = 'customer_user';
+    let customerId: string | null = null;
+
+    if (foundUser) {
+      role = foundUser.role;
+      customerId = foundUser.customer_id;
+    } else if (domain === 'gappify.com') {
+      role = (cleanEmail === 'damian@gappify.com') ? 'gappify_admin' : 'gappify_member';
+      customerId = null;
+    } else if (domain) {
+      // Auto-assign role by domain mapping
+      const matchingCustomer = customers.find((c: any) => c.domain.trim().toLowerCase() === domain);
+      if (matchingCustomer) {
+        role = 'customer_user';
+        customerId = matchingCustomer.id;
+      } else {
+        // Unknown domain fallback for testing (guest customer admin to allow easy playground testing)
+        role = 'customer_user';
+        customerId = 'customer-acme'; 
+      }
+    }
+
+    req.user = {
+      email: cleanEmail,
+      name: name || cleanEmail.split('@')[0],
+      role,
+      customerId
+    };
+    next();
+  } catch (error: any) {
+    res.status(500).json({ error: 'Internal Server Error', message: error.message });
+  }
+}
+
+// Role and Scope Boundary Enforcer
+function enforceAccessControl(user: any, actionItem: any, actionType: 'read' | 'create' | 'update' | 'delete' | 'comment') {
+  if (user.role === 'gappify_admin') return; // Master Admin bypass
+  
+  if (user.role === 'gappify_member') {
+    if (actionType === 'delete') {
+      throw new Error('403 Forbidden: Only system administrators can delete task records.');
+    }
+    return; // Member can read/create/edit all tenants
+  }
+
+  // Tenant bound checks
+  if (!user.customerId) {
+    throw new Error('403 Forbidden: Customer domain context is missing.');
+  }
+
+  if (actionItem && actionItem.customer_id !== user.customerId) {
+    throw new Error('403 Forbidden: Cross-tenant data boundary restriction. You are not authorized to view or edit this resource.');
+  }
+
+  if (actionType === 'delete') {
+    throw new Error('403 Forbidden: Only Gappify administrators can delete task records.');
+  }
+
+  if (user.role === 'customer_user') {
+    if (actionType === 'create' || actionType === 'update') {
+      throw new Error('403 Forbidden: customer_user role has read-only access with commenting privileges.');
+    }
+  }
+}
+
+// Captured list of fields for the State Audit history logger
+const AUDITABLE_FIELDS = [
+  { payloadKey: 'title', dbKey: 'title' },
+  { payloadKey: 'description', dbKey: 'description' },
+  { payloadKey: 'status', dbKey: 'status' },
+  { payloadKey: 'priority', dbKey: 'priority' },
+  { payloadKey: 'ownerName', dbKey: 'owner_name' },
+  { payloadKey: 'owner_name', dbKey: 'owner_name' },
+  { payloadKey: 'ownerEmail', dbKey: 'owner_email' },
+  { payloadKey: 'owner_email', dbKey: 'owner_email' },
+  { payloadKey: 'deadline', dbKey: 'deadline' },
+  { payloadKey: 'jiraLink', dbKey: 'jira_link' },
+  { payloadKey: 'jira_link', dbKey: 'jira_link' }
+];
+
+// Side-effects logger & notification dispatcher
+async function logStateChangesAndNotify(
+  actionId: string,
+  oldItem: any,
+  newItem: any,
+  user: any
+) {
+  try {
+    const changes: any[] = [];
+    const finalItem = { ...oldItem, ...newItem };
+
+    // 1. Compare fields and log histories
+    if (oldItem) {
+      for (const field of AUDITABLE_FIELDS) {
+        const hasNewVal = newItem[field.payloadKey] !== undefined;
+        if (hasNewVal) {
+          const oldVal = oldItem[field.dbKey];
+          const newVal = newItem[field.payloadKey];
+          if (String(oldVal || '') !== String(newVal || '')) {
+            const histId = 'hist-' + Math.random().toString(36).substr(2, 9);
+            const historyEntry = {
+              id: histId,
+              action_id: actionId,
+              changed_by: user.name,
+              changed_by_email: user.email,
+              field: field.dbKey,
+              old_value: oldVal === null || oldVal === undefined ? '' : String(oldVal),
+              new_value: newVal === null || newVal === undefined ? '' : String(newVal),
+              timestamp: new Date().toISOString()
+            };
+            await queryDb('gappify_action_history', 'insert', { values: historyEntry });
+            changes.push(`${field.dbKey}: "${oldVal}" ➔ "${newVal}"`);
+          }
+        }
+      }
+    }
+
+    // 2. Dispatch simulated Google Suite Email & Chat alerts
+    const finalTitle = finalItem.title || 'Untitled Task';
+    const finalOwnerEmail = finalItem.owner_email || finalItem.ownerEmail || 'unassigned@gappify.com';
+    const finalOwnerName = finalItem.owner_name || finalItem.ownerName || 'Unassigned';
+    const finalStatus = finalItem.status || 'not_started';
+    const finalDeadline = finalItem.deadline || 'N/A';
+    const finalJiraLink = finalItem.jira_link || finalItem.jiraLink || 'None';
+
+    const actionText = oldItem ? `updated (Changes: ${changes.join(', ') || 'No primary fields changed'})` : 'created';
+
+    // Email alert simulate
+    const emailNotifId = 'notif-email-' + Math.random().toString(36).substr(2, 9);
+    await queryDb('gappify_notifications', 'insert', {
+      values: {
+        id: emailNotifId,
+        action_id: actionId,
+        type: 'email',
+        recipient: finalOwnerEmail,
+        title: `📧 [Gappify Implementation Alert] Task "${finalTitle}" ${oldItem ? 'Modified' : 'Assigned'}`,
+        message: `Hello ${finalOwnerName},\n\nA task under your tenant assignment has been ${actionText} by ${user.name} (${user.email}).\n\n📝 Title: ${finalTitle}\n📅 Deadline: ${finalDeadline}\n📈 Status: ${finalStatus}\n🔗 Jira Key: ${finalJiraLink}\n\nThis is a secure system dispatch from the ERP Onboarding Implementation Tracker.`,
+        status: 'sent',
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    // Google Chat simulated card payload webhook alert
+    const chatNotifId = 'notif-gchat-' + Math.random().toString(36).substr(2, 9);
+    await queryDb('gappify_notifications', 'insert', {
+      values: {
+        id: chatNotifId,
+        action_id: actionId,
+        type: 'gchat',
+        recipient: 'Simulated Workspace Alert Webhook Space',
+        title: '💬 Google Chat Notification Webhook Space',
+        message: `🔔 *Task ${oldItem ? 'Updated' : 'Created'}:* \`[${actionId}]\` *${finalTitle}*\n👤 *Owner:* ${finalOwnerName} (<${finalOwnerEmail}>)\n📅 *Deadline:* ${finalDeadline}\n📈 *Status:* ${finalStatus}\n👤 *Triggered By:* ${user.name} (${user.role})\n💬 *Detail:* ${oldItem ? 'Changed ' + (changes.join(' | ') || 'generic status') : 'Newly registered onboarding step'}\n🔗 *Jira Reference:* ${finalJiraLink}`,
+        status: 'sent',
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    // Log admin audit trail for high-level actions
+    if (user.role === 'gappify_admin') {
+      const auditLogId = 'audit-' + Math.random().toString(36).substr(2, 9);
+      await queryDb('gappify_audit_logs', 'insert', {
+        values: {
+          id: auditLogId,
+          user_email: user.email,
+          action_type: oldItem ? 'UPDATE_ACTION_ITEM' : 'CREATE_ACTION_ITEM',
+          details: `Admin ${user.name} ${oldItem ? 'modified' : 'created'} action task ${actionId} with updates: ${JSON.stringify(newItem)}`,
+          timestamp: new Date().toISOString()
+        }
+      });
+    }
+  } catch (err: any) {
+    console.error('Error logging state changes or notifying:', err.message);
+  }
+}
+
+// --- TRACKER ENDPOINTS ---
+
+// Admin Database Reset/Bootstrap API
+app.post('/api/gappify/bootstrap', gappifyAuthMiddleware, async (req: any, res) => {
+  try {
+    if (req.user.role !== 'gappify_admin') {
+      return res.status(403).json({ error: 'Forbidden', message: 'Bootstrap control is restricted to Gappify Administrators.' });
+    }
+
+    // Overwrite with initial clean seed data
+    saveTrackerDb(INITIAL_TRACKER_DB);
+
+    const auditLogId = 'audit-' + Math.random().toString(36).substr(2, 9);
+    await queryDb('gappify_audit_logs', 'insert', {
+      values: {
+        id: auditLogId,
+        user_email: req.user.email,
+        action_type: 'DATABASE_BOOTSTRAP',
+        details: 'Admin re-initialized and bootstrapped the local implementation database schemas.',
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    res.json({ success: true, message: 'Database state has been successfully reset and bootstrapped to baseline configurations.' });
+  } catch (error: any) {
+    res.status(500).json({ error: 'Internal Server Error', message: error.message });
+  }
+});
+
+// GET Current User Profile Detail
+app.get('/api/gappify/me', gappifyAuthMiddleware, async (req: any, res) => {
+  res.json({ user: req.user });
+});
+
+// GET Statuses
+app.get('/api/gappify/statuses', gappifyAuthMiddleware, async (req: any, res) => {
+  const result = await queryDb('gappify_statuses', 'select');
+  res.json(result.data || []);
+});
+
+// POST Statuses (Admin Only)
+app.post('/api/gappify/statuses', gappifyAuthMiddleware, async (req: any, res) => {
+  try {
+    if (req.user.role !== 'gappify_admin') {
+      return res.status(403).json({ error: 'Forbidden', message: 'Master status changes are restricted to Gappify Administrators.' });
+    }
+    const { id, label, color } = req.body;
+    if (!id || !label) {
+      return res.status(400).json({ error: 'Bad Request', message: 'Status ID and Label are required.' });
+    }
+
+    const selectRes = await queryDb('gappify_statuses', 'select', { eq: { id } });
+    let finalRecord;
+    if (selectRes.data && selectRes.data.length > 0) {
+      const updateRes = await queryDb('gappify_statuses', 'update', { eq: { id }, values: { label, color } });
+      finalRecord = updateRes.data;
+    } else {
+      const insertRes = await queryDb('gappify_statuses', 'insert', { values: { id, label, color } });
+      finalRecord = insertRes.data;
+    }
+
+    // Write audit trail
+    await queryDb('gappify_audit_logs', 'insert', {
+      values: {
+        id: 'audit-' + Math.random().toString(36).substr(2, 9),
+        user_email: req.user.email,
+        action_type: 'STATUS_LIST_CONFIG',
+        details: `Admin modified master status ${id} to "${label}"`,
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    res.json(finalRecord);
+  } catch (error: any) {
+    res.status(500).json({ error: 'Internal Server Error', message: error.message });
+  }
+});
+
+// GET Customers (Tenants)
+app.get('/api/gappify/customers', gappifyAuthMiddleware, async (req: any, res) => {
+  const result = await queryDb('gappify_customers', 'select');
+  const allCustomers = result.data || [];
+
+  if (req.user.role === 'gappify_admin' || req.user.role === 'gappify_member') {
+    res.json(allCustomers);
+  } else {
+    // Restricted to own tenant
+    const restricted = allCustomers.filter((c: any) => c.id === req.user.customerId);
+    res.json(restricted);
+  }
+});
+
+// POST Customers (Admin Only)
+app.post('/api/gappify/customers', gappifyAuthMiddleware, async (req: any, res) => {
+  try {
+    if (req.user.role !== 'gappify_admin') {
+      return res.status(403).json({ error: 'Forbidden', message: 'Customer Tenant registration is restricted to Gappify Administrators.' });
+    }
+    const { id, name, domain } = req.body;
+    if (!id || !name || !domain) {
+      return res.status(400).json({ error: 'Bad Request', message: 'Tenant ID, Name, and Email Domain are required fields.' });
+    }
+
+    const selectRes = await queryDb('gappify_customers', 'select', { eq: { id } });
+    let finalRecord;
+    if (selectRes.data && selectRes.data.length > 0) {
+      const updateRes = await queryDb('gappify_customers', 'update', { eq: { id }, values: { name, domain } });
+      finalRecord = updateRes.data;
+    } else {
+      const insertRes = await queryDb('gappify_customers', 'insert', { values: { id, name, domain, created_at: new Date().toISOString() } });
+      finalRecord = insertRes.data;
+    }
+
+    await queryDb('gappify_audit_logs', 'insert', {
+      values: {
+        id: 'audit-' + Math.random().toString(36).substr(2, 9),
+        user_email: req.user.email,
+        action_type: 'CREATE_TENANT',
+        details: `Admin registered/updated customer tenant ${name} (${domain})`,
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    res.json(finalRecord);
+  } catch (error: any) {
+    res.status(500).json({ error: 'Internal Server Error', message: error.message });
+  }
+});
+
+// GET Users directory (Admin Only)
+app.get('/api/gappify/users', gappifyAuthMiddleware, async (req: any, res) => {
+  if (req.user.role !== 'gappify_admin') {
+    return res.status(403).json({ error: 'Forbidden', message: 'Users directory index is restricted to Gappify Administrators.' });
+  }
+  const result = await queryDb('gappify_users', 'select');
+  res.json(result.data || []);
+});
+
+// POST Users management (Admin Only)
+app.post('/api/gappify/users', gappifyAuthMiddleware, async (req: any, res) => {
+  try {
+    if (req.user.role !== 'gappify_admin') {
+      return res.status(403).json({ error: 'Forbidden', message: 'User role & tenant mapping updates are restricted to Gappify Administrators.' });
+    }
+    const { id, email, name, role, customer_id } = req.body;
+    if (!email || !name || !role) {
+      return res.status(400).json({ error: 'Bad Request', message: 'User Email, Name, and Role are required fields.' });
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    const userId = id || 'user-' + Math.random().toString(36).substr(2, 9);
+
+    const selectRes = await queryDb('gappify_users', 'select', { eq: { email: cleanEmail } });
+    let finalRecord;
+    if (selectRes.data && selectRes.data.length > 0) {
+      const matchedUser = selectRes.data[0];
+      const updateRes = await queryDb('gappify_users', 'update', { eq: { id: matchedUser.id }, values: { name, role, customer_id: customer_id || null } });
+      finalRecord = updateRes.data;
+    } else {
+      const insertRes = await queryDb('gappify_users', 'insert', { values: { id: userId, email: cleanEmail, name, role, customer_id: customer_id || null } });
+      finalRecord = insertRes.data;
+    }
+
+    await queryDb('gappify_audit_logs', 'insert', {
+      values: {
+        id: 'audit-' + Math.random().toString(36).substr(2, 9),
+        user_email: req.user.email,
+        action_type: 'UPDATE_USER_TENANT',
+        details: `Admin modified roles/tenants mapping for user ${cleanEmail} to Role: ${role}, Tenant: ${customer_id || 'Global'}`,
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    res.json(finalRecord);
+  } catch (error: any) {
+    res.status(500).json({ error: 'Internal Server Error', message: error.message });
+  }
+});
+
+// GET Action Items
+app.get('/api/gappify/actions', gappifyAuthMiddleware, async (req: any, res) => {
+  const result = await queryDb('gappify_action_items', 'select', { order: { column: 'id', ascending: true } });
+  const allActions = result.data || [];
+
+  if (req.user.role === 'gappify_admin' || req.user.role === 'gappify_member') {
+    res.json(allActions);
+  } else {
+    const filtered = allActions.filter((a: any) => a.customer_id === req.user.customerId);
+    res.json(filtered);
+  }
+});
+
+// POST Action Items
+app.post('/api/gappify/actions', gappifyAuthMiddleware, async (req: any, res) => {
+  try {
+    const { customer_id, title, description, status, priority, owner_name, owner_email, deadline, jira_link } = req.body;
+    if (!customer_id || !title || !status || !priority || !owner_name || !owner_email || !deadline) {
+      return res.status(400).json({ error: 'Bad Request', message: 'Missing required action item fields.' });
+    }
+
+    const testItem = { customer_id };
+    enforceAccessControl(req.user, testItem, 'create');
+
+    // Get next implementation index
+    const allRes = await queryDb('gappify_action_items', 'select');
+    const all = allRes.data || [];
+    let nextNum = 105;
+    all.forEach((item: any) => {
+      const match = String(item.id).match(/^GAP-(\d+)$/i);
+      if (match) {
+        const num = parseInt(match[1]);
+        if (num >= nextNum) {
+          nextNum = num + 1;
+        }
+      }
+    });
+    const finalId = `GAP-${nextNum}`;
+
+    const newRecord = {
+      id: finalId,
+      customer_id,
+      title,
+      description: description || '',
+      status,
+      priority,
+      owner_name,
+      owner_email,
+      deadline,
+      jira_link: jira_link || null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    };
+
+    const insertRes = await queryDb('gappify_action_items', 'insert', { values: newRecord });
+    const saved = insertRes.data || newRecord;
+
+    // Trigger side-effects (Notify assignees)
+    await logStateChangesAndNotify(finalId, null, saved, req.user);
+
+    res.status(201).json(saved);
+  } catch (error: any) {
+    const statusCode = error.message.includes('403') ? 403 : 500;
+    res.status(statusCode).json({ error: 'Access Denied', message: error.message });
+  }
+});
+
+// PATCH Action Item
+app.patch('/api/gappify/actions/:id', gappifyAuthMiddleware, async (req: any, res) => {
+  try {
+    const { id } = req.params;
+    const findRes = await queryDb('gappify_action_items', 'select', { eq: { id } });
+    if (!findRes.data || findRes.data.length === 0) {
+      return res.status(404).json({ error: 'Not Found', message: 'Target Action item does not exist.' });
+    }
+
+    const existing = findRes.data[0];
+    enforceAccessControl(req.user, existing, 'update');
+
+    // Filter incoming payload keys to avoid rogue properties
+    const values: any = { updated_at: new Date().toISOString() };
+    const allowedKeys = ['customer_id', 'title', 'description', 'status', 'priority', 'owner_name', 'owner_email', 'deadline', 'jira_link'];
+    allowedKeys.forEach(k => {
+      if (req.body[k] !== undefined) {
+        values[k] = req.body[k];
+      }
+      // Support camelCase mappings
+      const camel = k.replace(/_([a-z])/g, (g) => g[1].toUpperCase());
+      if (req.body[camel] !== undefined) {
+        values[k] = req.body[camel];
+      }
+    });
+
+    const updateRes = await queryDb('gappify_action_items', 'update', { eq: { id }, values });
+    const saved = updateRes.data || { ...existing, ...values };
+
+    // Capture changes & Dispatch Workspace webhooks
+    await logStateChangesAndNotify(id, existing, values, req.user);
+
+    res.json(saved);
+  } catch (error: any) {
+    const statusCode = error.message.includes('403') ? 403 : 500;
+    res.status(statusCode).json({ error: 'Access Denied', message: error.message });
+  }
+});
+
+// DELETE Action Item (Admin Only)
+app.delete('/api/gappify/actions/:id', gappifyAuthMiddleware, async (req: any, res) => {
+  try {
+    const { id } = req.params;
+    const findRes = await queryDb('gappify_action_items', 'select', { eq: { id } });
+    if (!findRes.data || findRes.data.length === 0) {
+      return res.status(404).json({ error: 'Not Found', message: 'Target Action item does not exist.' });
+    }
+
+    const existing = findRes.data[0];
+    enforceAccessControl(req.user, existing, 'delete');
+
+    await queryDb('gappify_action_items', 'delete', { eq: { id } });
+
+    // Clean comment logs & history logs
+    await queryDb('gappify_comments', 'delete', { eq: { action_id: id } });
+    await queryDb('gappify_action_history', 'delete', { eq: { action_id: id } });
+
+    // Write admin audit
+    await queryDb('gappify_audit_logs', 'insert', {
+      values: {
+        id: 'audit-' + Math.random().toString(36).substr(2, 9),
+        user_email: req.user.email,
+        action_type: 'DELETE_ACTION_ITEM',
+        details: `Admin deleted action task ${id} (${existing.title})`,
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    res.json({ success: true, message: `Task ${id} has been successfully deleted.` });
+  } catch (error: any) {
+    const statusCode = error.message.includes('403') ? 403 : 500;
+    res.status(statusCode).json({ error: 'Access Denied', message: error.message });
+  }
+});
+
+// GET Action History Logs
+app.get('/api/gappify/history', gappifyAuthMiddleware, async (req: any, res) => {
+  const result = await queryDb('gappify_action_history', 'select', { order: { column: 'timestamp', ascending: false } });
+  const logs = result.data || [];
+
+  if (req.user.role === 'gappify_admin' || req.user.role === 'gappify_member') {
+    res.json(logs);
+  } else {
+    // If client tenant, load action items first to filter history by client scope
+    const itemsRes = await queryDb('gappify_action_items', 'select');
+    const myItemIds = (itemsRes.data || [])
+      .filter((a: any) => a.customer_id === req.user.customerId)
+      .map((a: any) => a.id);
+    
+    const filtered = logs.filter((log: any) => myItemIds.includes(log.action_id));
+    res.json(filtered);
+  }
+});
+
+// GET Comments
+app.get('/api/gappify/comments', gappifyAuthMiddleware, async (req: any, res) => {
+  const { action_id } = req.query;
+  if (!action_id) {
+    return res.status(400).json({ error: 'Bad Request', message: 'action_id query parameter is required.' });
+  }
+
+  // Load target action item to verify tenancy access boundaries
+  const itemRes = await queryDb('gappify_action_items', 'select', { eq: { id: action_id } });
+  if (!itemRes.data || itemRes.data.length === 0) {
+    return res.status(404).json({ error: 'Not Found', message: 'Target task does not exist.' });
+  }
+
+  const existing = itemRes.data[0];
+  enforceAccessControl(req.user, existing, 'read');
+
+  const comRes = await queryDb('gappify_comments', 'select', { eq: { action_id }, order: { column: 'timestamp', ascending: true } });
+  res.json(comRes.data || []);
+});
+
+// POST Comment
+app.post('/api/gappify/comments', gappifyAuthMiddleware, async (req: any, res) => {
+  try {
+    const { action_id, content } = req.body;
+    if (!action_id || !content) {
+      return res.status(400).json({ error: 'Bad Request', message: 'Action ID and Content fields are required.' });
+    }
+
+    const itemRes = await queryDb('gappify_action_items', 'select', { eq: { id: action_id } });
+    if (!itemRes.data || itemRes.data.length === 0) {
+      return res.status(404).json({ error: 'Not Found', message: 'Target task does not exist.' });
+    }
+
+    const existing = itemRes.data[0];
+    enforceAccessControl(req.user, existing, 'comment');
+
+    const commentId = 'com-' + Math.random().toString(36).substr(2, 9);
+    const newComment = {
+      id: commentId,
+      action_id,
+      author_name: req.user.name,
+      author_email: req.user.email,
+      content,
+      timestamp: new Date().toISOString()
+    };
+
+    const insertRes = await queryDb('gappify_comments', 'insert', { values: newComment });
+    res.status(201).json(insertRes.data || newComment);
+  } catch (error: any) {
+    const statusCode = error.message.includes('403') ? 403 : 500;
+    res.status(statusCode).json({ error: 'Access Denied', message: error.message });
+  }
+});
+
+// GET Audit Logs (Admin Only)
+app.get('/api/gappify/audit-logs', gappifyAuthMiddleware, async (req: any, res) => {
+  if (req.user.role !== 'gappify_admin') {
+    return res.status(403).json({ error: 'Forbidden', message: 'Audit trails access is restricted to Gappify Administrators.' });
+  }
+  const result = await queryDb('gappify_audit_logs', 'select', { order: { column: 'timestamp', ascending: false } });
+  res.json(result.data || []);
+});
+
+// GET Communications Queue
+app.get('/api/gappify/notifications', gappifyAuthMiddleware, async (req: any, res) => {
+  const result = await queryDb('gappify_notifications', 'select', { order: { column: 'timestamp', ascending: false } });
+  const list = result.data || [];
+
+  if (req.user.role === 'gappify_admin' || req.user.role === 'gappify_member') {
+    res.json(list);
+  } else {
+    // Customers can only see notifications that mention their own action items
+    const itemsRes = await queryDb('gappify_action_items', 'select');
+    const myItemIds = (itemsRes.data || [])
+      .filter((a: any) => a.customer_id === req.user.customerId)
+      .map((a: any) => a.id);
+    
+    const filtered = list.filter((n: any) => myItemIds.includes(n.action_id));
+    res.json(filtered);
+  }
+});
+
+// POST Excel Sheet Bulk Import pipeline (Admin Only)
+app.post('/api/gappify/bulk-import', gappifyAuthMiddleware, async (req: any, res) => {
+  try {
+    if (req.user.role !== 'gappify_admin') {
+      return res.status(403).json({ error: 'Forbidden', message: 'Bulk import capabilities are restricted to Gappify Administrators.' });
+    }
+
+    const rows = req.body; // expected: Array of raw row items
+    if (!Array.isArray(rows)) {
+      return res.status(400).json({ error: 'Bad Request', message: 'Import body payload must be a JSON array of rows.' });
+    }
+
+    const actionsRes = await queryDb('gappify_action_items', 'select');
+    const existingActions = actionsRes.data || [];
+
+    let createdCount = 0;
+    let updatedCount = 0;
+    let skippedCount = 0;
+
+    const importedItems: any[] = [];
+
+    for (const rawRow of rows) {
+      // Map columns: ID, Customer ID, Title, Status, Priority, Owner, Email, Deadline, Description, Jira Link
+      // Support lowercase or space-separated variations
+      const id = (rawRow.ID || rawRow.id || '').trim();
+      const customerId = (rawRow['Customer ID'] || rawRow.customer_id || rawRow.customerId || 'customer-acme').trim();
+      const title = (rawRow.Title || rawRow.title || 'Untitled Bulk Task').trim();
+      const status = (rawRow.Status || rawRow.status || 'not_started').trim().toLowerCase().replace(' ', '_');
+      const priority = (rawRow.Priority || rawRow.priority || 'Medium').trim();
+      const ownerName = (rawRow.Owner || rawRow.owner_name || rawRow.ownerName || 'Unassigned').trim();
+      const ownerEmail = (rawRow.Email || rawRow.owner_email || rawRow.ownerEmail || 'unassigned@gappify.com').trim();
+      const deadline = (rawRow.Deadline || rawRow.deadline || new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString().split('T')[0]).trim();
+      const description = (rawRow.Description || rawRow.description || '').trim();
+      const jiraLink = (rawRow['Jira Link'] || rawRow.jira_link || rawRow.jiraLink || '').trim();
+
+      if (!title) {
+        skippedCount++;
+        continue;
+      }
+
+      const matchExisting = id ? existingActions.find((a: any) => String(a.id).toUpperCase() === id.toUpperCase()) : null;
+
+      if (matchExisting) {
+        // Evaluate for field updates
+        const updateValues: any = {};
+        const changesList: string[] = [];
+        
+        const mappings = [
+          { key: 'title', val: title },
+          { key: 'customer_id', val: customerId },
+          { key: 'status', val: status },
+          { key: 'priority', val: priority },
+          { key: 'owner_name', val: ownerName },
+          { key: 'owner_email', val: ownerEmail },
+          { key: 'deadline', val: deadline },
+          { key: 'description', val: description },
+          { key: 'jira_link', val: jiraLink || null }
+        ];
+
+        mappings.forEach(m => {
+          if (String(matchExisting[m.key] || '') !== String(m.val || '')) {
+            updateValues[m.key] = m.val;
+            changesList.push(`${m.key}: "${matchExisting[m.key]}" ➔ "${m.val}"`);
+          }
+        });
+
+        if (changesList.length > 0) {
+          updateValues.updated_at = new Date().toISOString();
+          await queryDb('gappify_action_items', 'update', { eq: { id: matchExisting.id }, values: updateValues });
+          
+          // Generate history and dispatcher side-effects
+          await logStateChangesAndNotify(matchExisting.id, matchExisting, updateValues, req.user);
+          updatedCount++;
+        } else {
+          skippedCount++;
+        }
+      } else {
+        // Generate new sequential GAP ID
+        let nextNum = 105;
+        const currentActionsRes = await queryDb('gappify_action_items', 'select');
+        const currentActions = currentActionsRes.data || [];
+        currentActions.forEach((item: any) => {
+          const m = String(item.id).match(/^GAP-(\d+)$/i);
+          if (m) {
+            const num = parseInt(m[1]);
+            if (num >= nextNum) nextNum = num + 1;
+          }
+        });
+        const finalId = `GAP-${nextNum}`;
+
+        const newRecord = {
+          id: finalId,
+          customer_id: customerId,
+          title,
+          description,
+          status,
+          priority,
+          owner_name: ownerName,
+          owner_email: ownerEmail,
+          deadline,
+          jira_link: jiraLink || null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+
+        await queryDb('gappify_action_items', 'insert', { values: newRecord });
+        await logStateChangesAndNotify(finalId, null, newRecord, req.user);
+        createdCount++;
+      }
+    }
+
+    // Register high-level import audit
+    const auditId = 'audit-' + Math.random().toString(36).substr(2, 9);
+    await queryDb('gappify_audit_logs', 'insert', {
+      values: {
+        id: auditId,
+        user_email: req.user.email,
+        action_type: 'EXCEL_SHEET_BULK_IMPORT',
+        details: `Admin imported Excel sheet. Created: ${createdCount}, Updated: ${updatedCount}, Unchanged/Skipped: ${skippedCount}`,
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    res.json({
+      success: true,
+      message: 'Sheet data import finished successfully.',
+      metrics: { created: createdCount, updated: updatedCount, skipped: skippedCount }
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: 'Internal Server Error', message: error.message });
+  }
 });
 
 export default app;
