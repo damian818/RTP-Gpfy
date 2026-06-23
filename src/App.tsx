@@ -195,10 +195,37 @@ export default function App() {
 
   const viewProjects = useMemo(() => {
     if (filterMyProjects && currentUserMember) {
-      return activeProjects.filter(p => p.pmId === currentUserMember.id || p.faId === currentUserMember.id);
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+
+      const isUserBackupForProject = (projectId: string, memberId: string): boolean => {
+        return (backupPlans || []).some(plan => {
+          if (plan.endDate) {
+            try {
+              const endStart = parseISO(plan.endDate);
+              endStart.setHours(0, 0, 0, 0);
+              if (endStart < todayStart) {
+                return false;
+              }
+            } catch (e) {
+              // ignore
+            }
+          }
+          return (plan.coverages || []).some(cov => 
+            cov.projectId === projectId && 
+            (cov.backupPmId === memberId || cov.backupFaId === memberId)
+          );
+        });
+      };
+
+      return activeProjects.filter(p => 
+        p.pmId === currentUserMember.id || 
+        p.faId === currentUserMember.id || 
+        isUserBackupForProject(p.id, currentUserMember.id)
+      );
     }
     return activeProjects;
-  }, [activeProjects, filterMyProjects, currentUserMember]);
+  }, [activeProjects, filterMyProjects, currentUserMember, backupPlans]);
 
   const forecasts = useMemo(() => {
     // Only forecast for active team members who have PM or FA roles assigned

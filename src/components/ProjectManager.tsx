@@ -14,12 +14,26 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
 
   const isUserBackupForProject = (projectId: string, memberId?: string): boolean => {
     if (!memberId) return false;
-    return (backupPlans || []).some(plan => 
-      (plan.coverages || []).some(cov => 
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    return (backupPlans || []).some(plan => {
+      if (plan.endDate) {
+        try {
+          const endStart = parseISO(plan.endDate);
+          endStart.setHours(0, 0, 0, 0);
+          if (endStart < todayStart) {
+            return false;
+          }
+        } catch (e) {
+          // Fallback if parsing fails
+        }
+      }
+      return (plan.coverages || []).some(cov => 
         cov.projectId === projectId && 
         (cov.backupPmId === memberId || cov.backupFaId === memberId)
-      )
-    );
+      );
+    });
   };
 
   const isAuthorizedToEdit = (p: Project): boolean => {
