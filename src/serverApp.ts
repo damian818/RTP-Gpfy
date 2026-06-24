@@ -27,6 +27,15 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Prevent any browser or intermediary caching for API requests
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.setHeader('Surrogate-Control', 'no-store');
+  next();
+});
+
 // Supabase API routes
 app.get('/api/data', async (req, res) => {
   try {
@@ -827,8 +836,8 @@ async function syncRosterToDb() {
   // Dynamic roster integration is fully integrated via queryDb. This is a no-op fallback.
 }
 
-// Global double-engine query manager
-async function queryDb(tableName: string, operation: 'select' | 'insert' | 'update' | 'delete', args: any = {}): Promise<{ data?: any, success?: boolean, isSupabase: boolean }> {
+// Global double-engine query manager (internal synchronous executor)
+async function queryDbInternal(tableName: string, operation: 'select' | 'insert' | 'update' | 'delete', args: any = {}): Promise<{ data?: any, success?: boolean, isSupabase: boolean }> {
   const isSupabaseActive = await checkSupabaseActive();
 
   // 1. Intercept Statuses (completely dynamic)
@@ -1104,6 +1113,24 @@ async function queryDb(tableName: string, operation: 'select' | 'insert' | 'upda
   }
 
   return { success: false, isSupabase: isSupabaseActive };
+}
+
+// Global FIFO queue to sequence all database read/write queries to prevent race conditions and concurrent write conflicts.
+let queryQueuePromise: Promise<any> = Promise.resolve();
+
+async function queryDb(tableName: string, operation: 'select' | 'insert' | 'update' | 'delete', args: any = {}): Promise<{ data?: any, success?: boolean, isSupabase: boolean }> {
+  return new Promise((resolve, reject) => {
+    queryQueuePromise = queryQueuePromise.then(async () => {
+      try {
+        const result = await queryDbInternal(tableName, operation, args);
+        resolve(result);
+      } catch (err) {
+        reject(err);
+      }
+    }).catch(err => {
+      console.error('Database query queue execution error:', err);
+    });
+  });
 }
 
 // Authentication & Tenant Role-Resolver Middleware

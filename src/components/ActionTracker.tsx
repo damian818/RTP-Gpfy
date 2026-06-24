@@ -51,14 +51,13 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
 
   // Helper to filter Gappify staff assigned to the project and client users allowed for that tenant
   const getSelectableUsers = (customerId: string) => {
-    if (!customerId) return [];
+    if (!customerId) return registeredUsers;
     return registeredUsers.filter(u => {
       // 1. Customer/tenant user allowed for that tenant
-      const isCustomerUser = u.customer_id === customerId || (u.accessibleProjects && u.accessibleProjects.includes(customerId));
-      // 2. Gappify staff assigned to the project
-      const isAssignedGappifyUser = (u.role === 'gappify_admin' || u.role === 'gappify_member') && 
-        (u.accessibleProjects && u.accessibleProjects.includes(customerId));
-      return isCustomerUser || isAssignedGappifyUser;
+      const isCustomerUser = u.customer_id === customerId || (u.accessibleProjects && Array.isArray(u.accessibleProjects) && u.accessibleProjects.includes(customerId));
+      // 2. Gappify staff are always selectable for any tenant
+      const isGappifyUser = (u.role === 'gappify_admin' || u.role === 'gappify_member');
+      return isCustomerUser || isGappifyUser;
     });
   };
 
@@ -144,8 +143,10 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
   };
 
   // Main data fetch sequence
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchData = async (isSilent: boolean = false) => {
+    if (!isSilent) {
+      setLoading(true);
+    }
     try {
       // 1. User profile and engine check
       const me = await apiFetch('/api/gappify/me');
@@ -184,7 +185,9 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
     } catch (err: any) {
       console.error('Failed to load tracking records:', err.message);
     } finally {
-      setLoading(false);
+      if (!isSilent) {
+        setLoading(false);
+      }
     }
   };
 
@@ -270,7 +273,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
       });
 
       // Reload
-      await fetchData();
+      await fetchData(true);
       setShowCreateModal(false);
       // Reset form
       setTaskForm({
@@ -298,7 +301,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
         method: 'PATCH',
         body: JSON.stringify({ status: newStatus })
       });
-      await fetchData();
+      await fetchData(true);
       if (selectedAction && selectedAction.id === action.id) {
         setSelectedAction(prev => ({ ...prev, status: newStatus }));
         loadComments(action.id);
@@ -319,7 +322,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
         method: 'PATCH',
         body: JSON.stringify(editingAction)
       });
-      await fetchData();
+      await fetchData(true);
       setEditingAction(null);
       if (selectedAction && selectedAction.id === editingAction.id) {
         setSelectedAction(saved);
@@ -338,7 +341,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
     try {
       await apiFetch(`/api/gappify/actions/${id}`, { method: 'DELETE' });
       setSelectedAction(null);
-      await fetchData();
+      await fetchData(true);
     } catch (err: any) {
       alert(`Deletion rejected: ${err.message}`);
     }
@@ -380,7 +383,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
       });
 
       setImportStatus(res);
-      await fetchData();
+      await fetchData(true);
     } catch (err: any) {
       alert(`Import error: ${err.message}`);
     } finally {
@@ -1365,8 +1368,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
                     <option value="">-- Choose Assignee --</option>
                     {(() => {
                       const cid = (profile?.role === 'gappify_admin' || profile?.role === 'gappify_member') ? taskForm.customer_id : (profile?.customerId || '');
-                      const filteredUsers = cid ? getSelectableUsers(cid) : [];
-                      const displayUsers = filteredUsers.length > 0 ? filteredUsers : registeredUsers;
+                      const displayUsers = cid ? getSelectableUsers(cid) : registeredUsers;
                       return displayUsers.map(u => (
                         <option key={u.id} value={u.email}>
                           {u.name} ({u.email}) — {u.role === 'gappify_admin' || u.role === 'gappify_member' ? 'Gappify Staff' : 'Client User'}
@@ -1528,8 +1530,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
                     <option value="">-- Choose Assignee --</option>
                     {(() => {
                       const cid = editingAction.customer_id;
-                      const filteredUsers = cid ? getSelectableUsers(cid) : [];
-                      const displayUsers = filteredUsers.length > 0 ? filteredUsers : registeredUsers;
+                      const displayUsers = cid ? getSelectableUsers(cid) : registeredUsers;
                       return displayUsers.map(u => (
                         <option key={u.id} value={u.email}>
                           {u.name} ({u.email}) — {u.role === 'gappify_admin' || u.role === 'gappify_member' ? 'Gappify Staff' : 'Client User'}
