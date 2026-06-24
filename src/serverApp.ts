@@ -758,6 +758,65 @@ async function getTeamFromAppState(): Promise<any[]> {
   return [];
 }
 
+let lastRosterSyncTime = 0;
+
+async function syncRosterToDb() {
+  try {
+    const projects = await getProjectsFromAppState();
+    const team = await getTeamFromAppState();
+
+    // 1. Sync projects to gappify_customers
+    for (const p of projects) {
+      if (!p.id) continue;
+      const customerId = p.id;
+      const customerName = p.name || 'Unnamed Project';
+      const domain = (p.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '.com';
+
+      const exists = await queryDb('gappify_customers', 'select', { eq: { id: customerId } });
+      if (exists.data && exists.data.length > 0) {
+        await queryDb('gappify_customers', 'update', { 
+          eq: { id: customerId }, 
+          values: { name: customerName, domain } 
+        });
+      } else {
+        await queryDb('gappify_customers', 'insert', { 
+          values: { id: customerId, name: customerName, domain, created_at: new Date().toISOString() } 
+        });
+      }
+    }
+
+    // 2. Sync team members to gappify_users
+    for (const member of team) {
+      if (!member.email) continue;
+      const cleanEmail = member.email.trim().toLowerCase();
+      const userId = member.id || 'user-' + Math.random().toString(36).substr(2, 9);
+      
+      let role = 'customer_user';
+      if (member.roles && member.roles.includes('customer')) {
+        role = member.adminRole === 'System Manager' ? 'customer_admin' : 'customer_user';
+      } else {
+        role = member.adminRole === 'System Manager' ? 'gappify_admin' : 'gappify_member';
+      }
+
+      const customerId = (member.accessibleProjects && member.accessibleProjects[0]) || null;
+
+      const exists = await queryDb('gappify_users', 'select', { eq: { email: cleanEmail } });
+      if (exists.data && exists.data.length > 0) {
+        await queryDb('gappify_users', 'update', { 
+          eq: { id: exists.data[0].id }, 
+          values: { name: member.name, role, customer_id: customerId } 
+        });
+      } else {
+        await queryDb('gappify_users', 'insert', { 
+          values: { id: userId, email: cleanEmail, name: member.name, role, customer_id: customerId } 
+        });
+      }
+    }
+  } catch (err) {
+    console.error('Error in syncRosterToDb:', err);
+  }
+}
+
 // Authentication & Tenant Role-Resolver Middleware
 async function gappifyAuthMiddleware(req: any, res: any, next: any) {
   try {
@@ -787,6 +846,13 @@ async function gappifyAuthMiddleware(req: any, res: any, next: any) {
 
     const cleanEmail = String(email).trim().toLowerCase();
     const domain = cleanEmail.split('@')[1] || '';
+
+    // Trigger throttled background synchronization
+    const now = Date.now();
+    if (now - lastRosterSyncTime > 30000) { // 30 seconds throttle
+      lastRosterSyncTime = now;
+      syncRosterToDb().catch(err => console.error('Error syncing roster in background:', err));
+    }
 
     // Load registered database users, team roster, & tenants
     const usersResult = await queryDb('gappify_users', 'select');
@@ -1077,9 +1143,24 @@ app.post('/api/gappify/bootstrap', gappifyAuthMiddleware, async (req: any, res) 
   }
 });
 
+async function checkSupabaseActive(): Promise<boolean> {
+  try {
+    const url = process.env.VITE_SUPABASE_URL;
+    const key = process.env.VITE_SUPABASE_ANON_KEY;
+    if (!url || !key) return false;
+    const supabase = getSupabase();
+    if (!supabase) return false;
+    const { data, error } = await supabase.from('gappify_statuses').select('id').limit(1);
+    return !error;
+  } catch (e) {
+    return false;
+  }
+}
+
 // GET Current User Profile Detail
 app.get('/api/gappify/me', gappifyAuthMiddleware, async (req: any, res) => {
-  res.json({ user: req.user });
+  const isSupabase = await checkSupabaseActive();
+  res.json({ user: req.user, isSupabase });
 });
 
 // GET Statuses
@@ -1203,8 +1284,40 @@ app.get('/api/gappify/users', gappifyAuthMiddleware, async (req: any, res) => {
   if (req.user.role !== 'gappify_admin') {
     return res.status(403).json({ error: 'Forbidden', message: 'Users directory index is restricted to Gappify Administrators.' });
   }
+  
+  // Load database users
   const result = await queryDb('gappify_users', 'select');
-  res.json(result.data || []);
+  const staticUsers = result.data || [];
+
+  // Load roster team members
+  const rosterTeam = await getTeamFromAppState();
+  const dynamicUsers = rosterTeam.map((member: any) => {
+    let role = 'customer_user';
+    if (member.roles && member.roles.includes('customer')) {
+      role = member.adminRole === 'System Manager' ? 'customer_admin' : 'customer_user';
+    } else {
+      role = member.adminRole === 'System Manager' ? 'gappify_admin' : 'gappify_member';
+    }
+    
+    return {
+      id: member.id,
+      email: (member.email || '').trim().toLowerCase(),
+      name: member.name,
+      role: role,
+      customer_id: (member.accessibleProjects && member.accessibleProjects[0]) || null
+    };
+  });
+
+  // Merge them, giving preference to dynamic roster users, and avoiding email duplication
+  const mergedUsers = [...dynamicUsers];
+  staticUsers.forEach((su: any) => {
+    const emailLower = (su.email || '').trim().toLowerCase();
+    if (!mergedUsers.some(mu => (mu.email || '').trim().toLowerCase() === emailLower)) {
+      mergedUsers.push(su);
+    }
+  });
+
+  res.json(mergedUsers);
 });
 
 // POST Users management (Admin Only)

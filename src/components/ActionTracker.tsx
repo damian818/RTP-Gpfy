@@ -169,8 +169,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
       }
 
       // Set DB engine state based on whether Supabase connection is running
-      // The backend adds metadata, we can infer it or use a default
-      setDbEngine({ isSupabase: false, checked: true });
+      setDbEngine({ isSupabase: !!me.isSupabase, checked: true });
     } catch (err: any) {
       console.error('Failed to load tracking records:', err.message);
     } finally {
