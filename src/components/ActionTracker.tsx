@@ -49,6 +49,19 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
   const [notifications, setNotifications] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
+  // Helper to filter Gappify staff assigned to the project and client users allowed for that tenant
+  const getSelectableUsers = (customerId: string) => {
+    if (!customerId) return [];
+    return registeredUsers.filter(u => {
+      // 1. Customer/tenant user allowed for that tenant
+      const isCustomerUser = u.customer_id === customerId || (u.accessibleProjects && u.accessibleProjects.includes(customerId));
+      // 2. Gappify staff assigned to the project
+      const isAssignedGappifyUser = (u.role === 'gappify_admin' || u.role === 'gappify_member') && 
+        (u.accessibleProjects && u.accessibleProjects.includes(customerId));
+      return isCustomerUser || isAssignedGappifyUser;
+    });
+  };
+
   // UI state
   const [selectedTenantFilter, setSelectedTenantFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -144,12 +157,13 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
       }
 
       // 2. Load Core parameters
-      const [statusesList, customersList, actionsList, historyList, notificationsList] = await Promise.all([
+      const [statusesList, customersList, actionsList, historyList, notificationsList, usersList] = await Promise.all([
         apiFetch('/api/gappify/statuses'),
         apiFetch('/api/gappify/customers'),
         apiFetch('/api/gappify/actions'),
         apiFetch('/api/gappify/history'),
-        apiFetch('/api/gappify/notifications')
+        apiFetch('/api/gappify/notifications'),
+        apiFetch('/api/gappify/users')
       ]);
 
       setStatuses(statusesList);
@@ -157,14 +171,11 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
       setActions(actionsList);
       setHistoryLogs(historyList);
       setNotifications(notificationsList);
+      setRegisteredUsers(usersList);
 
       // 3. Load admin directories
       if (me.user.role === 'gappify_admin') {
-        const [usersList, auditList] = await Promise.all([
-          apiFetch('/api/gappify/users'),
-          apiFetch('/api/gappify/audit-logs')
-        ]);
-        setRegisteredUsers(usersList);
+        const auditList = await apiFetch('/api/gappify/audit-logs');
         setAuditLogs(auditList);
       }
 
@@ -1260,7 +1271,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
                   {(profile?.role === 'gappify_admin' || profile?.role === 'gappify_member') ? (
                     <select 
                       value={taskForm.customer_id}
-                      onChange={e => setTaskForm(prev => ({ ...prev, customer_id: e.target.value }))}
+                      onChange={e => setTaskForm(prev => ({ ...prev, customer_id: e.target.value, owner_name: '', owner_email: '' }))}
                       className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5"
                     >
                       <option value="">-- Choose Tenant --</option>
@@ -1328,28 +1339,41 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
                   </select>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label className="font-bold text-slate-600 dark:text-slate-400">Assignee Name *</label>
-                  <input 
-                    type="text"
-                    required
-                    value={taskForm.owner_name}
-                    onChange={e => setTaskForm(prev => ({ ...prev, owner_name: e.target.value }))}
-                    placeholder="E.g., Alice Acme"
-                    className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label className="font-bold text-slate-600 dark:text-slate-400">Assignee Email *</label>
-                  <input 
-                    type="email"
+                <div className="col-span-2 flex flex-col gap-1.5">
+                  <label className="font-bold text-slate-600 dark:text-slate-400">Select Assignee *</label>
+                  <select 
                     required
                     value={taskForm.owner_email}
-                    onChange={e => setTaskForm(prev => ({ ...prev, owner_email: e.target.value }))}
-                    placeholder="E.g., alice@acme.com"
-                    className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 focus:outline-none focus:border-cyan-500"
-                  />
+                    onChange={e => {
+                      const selectedUser = registeredUsers.find(u => u.email === e.target.value);
+                      if (selectedUser) {
+                        setTaskForm(prev => ({ 
+                          ...prev, 
+                          owner_name: selectedUser.name, 
+                          owner_email: selectedUser.email 
+                        }));
+                      } else {
+                        setTaskForm(prev => ({ 
+                          ...prev, 
+                          owner_name: '', 
+                          owner_email: '' 
+                        }));
+                      }
+                    }}
+                    className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 font-sans"
+                  >
+                    <option value="">-- Choose Assignee --</option>
+                    {(() => {
+                      const cid = (profile?.role === 'gappify_admin' || profile?.role === 'gappify_member') ? taskForm.customer_id : (profile?.customerId || '');
+                      const filteredUsers = cid ? getSelectableUsers(cid) : [];
+                      const displayUsers = filteredUsers.length > 0 ? filteredUsers : registeredUsers;
+                      return displayUsers.map(u => (
+                        <option key={u.id} value={u.email}>
+                          {u.name} ({u.email}) — {u.role === 'gappify_admin' || u.role === 'gappify_member' ? 'Gappify Staff' : 'Client User'}
+                        </option>
+                      ));
+                    })()}
+                  </select>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -1478,26 +1502,41 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
                   </select>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label className="font-bold text-slate-600 dark:text-slate-400">Assignee Name *</label>
-                  <input 
-                    type="text"
-                    required
-                    value={editingAction.owner_name}
-                    onChange={e => setEditingAction({ ...editingAction, owner_name: e.target.value })}
-                    className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label className="font-bold text-slate-600 dark:text-slate-400">Assignee Email *</label>
-                  <input 
-                    type="email"
+                <div className="col-span-2 flex flex-col gap-1.5">
+                  <label className="font-bold text-slate-600 dark:text-slate-400">Select Assignee *</label>
+                  <select 
                     required
                     value={editingAction.owner_email}
-                    onChange={e => setEditingAction({ ...editingAction, owner_email: e.target.value })}
-                    className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 focus:outline-none focus:border-cyan-500"
-                  />
+                    onChange={e => {
+                      const selectedUser = registeredUsers.find(u => u.email === e.target.value);
+                      if (selectedUser) {
+                        setEditingAction({ 
+                          ...editingAction, 
+                          owner_name: selectedUser.name, 
+                          owner_email: selectedUser.email 
+                        });
+                      } else {
+                        setEditingAction({ 
+                          ...editingAction, 
+                          owner_name: '', 
+                          owner_email: '' 
+                        });
+                      }
+                    }}
+                    className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 font-sans"
+                  >
+                    <option value="">-- Choose Assignee --</option>
+                    {(() => {
+                      const cid = editingAction.customer_id;
+                      const filteredUsers = cid ? getSelectableUsers(cid) : [];
+                      const displayUsers = filteredUsers.length > 0 ? filteredUsers : registeredUsers;
+                      return displayUsers.map(u => (
+                        <option key={u.id} value={u.email}>
+                          {u.name} ({u.email}) — {u.role === 'gappify_admin' || u.role === 'gappify_member' ? 'Gappify Staff' : 'Client User'}
+                        </option>
+                      ));
+                    })()}
+                  </select>
                 </div>
 
                 <div className="flex flex-col gap-1.5">

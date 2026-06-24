@@ -915,12 +915,62 @@ async function queryDb(tableName: string, operation: 'select' | 'insert' | 'upda
           q = q.order(args.order.column, { ascending: args.order.ascending ?? true });
         }
         const { data, error } = await q;
-        if (!error && data) return { data, isSupabase: true };
+        if (!error && data) {
+          // Robust dual-engine merge: Include any locally cached fallback records that are missing from Supabase
+          try {
+            const db = loadTrackerDb() as any;
+            const localKey = tableName === 'gappify_action_items' ? 'action_items' : 
+                             tableName === 'gappify_action_history' ? 'action_history' : 
+                             tableName === 'gappify_comments' ? 'comments' : 
+                             tableName === 'gappify_notifications' ? 'notifications' : null;
+            if (localKey && db[localKey] && Array.isArray(db[localKey])) {
+              const merged = [...data];
+              db[localKey].forEach((localRow: any) => {
+                if (localRow && localRow.id && !merged.some((r: any) => r.id === localRow.id)) {
+                  if (args.eq) {
+                    const matches = Object.entries(args.eq).every(([k, v]) => String(localRow[k]) === String(v));
+                    if (!matches) return;
+                  }
+                  merged.push(localRow);
+                }
+              });
+              
+              if (args.order) {
+                const col = args.order.column;
+                const asc = args.order.ascending ?? true;
+                merged.sort((a, b) => {
+                  const valA = String(a[col] || '');
+                  const valB = String(b[col] || '');
+                  return asc ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                });
+              }
+              return { data: merged, isSupabase: true };
+            }
+          } catch (e) {
+            // Ignore merge error, return raw supabase data
+          }
+          return { data, isSupabase: true };
+        }
         if (error) {
           console.warn(`Supabase DB query error for ${tableName}: ${error.message}. Degrading to file db.`);
         }
       } else if (operation === 'insert') {
         const { data, error } = await query.insert(args.values).select();
+        // Also save to local fallback db to ensure local availability & offline safety
+        try {
+          const db = loadTrackerDb() as any;
+          const localKey = tableName === 'gappify_action_items' ? 'action_items' : 
+                           tableName === 'gappify_action_history' ? 'action_history' : 
+                           tableName === 'gappify_comments' ? 'comments' : 
+                           tableName === 'gappify_notifications' ? 'notifications' : null;
+          if (localKey && db[localKey]) {
+            if (!db[localKey].some((r: any) => r.id === args.values.id)) {
+              db[localKey].push(args.values);
+              saveTrackerDb(db);
+            }
+          }
+        } catch (e) {}
+
         if (!error && data) return { data: data[0] || args.values, isSupabase: true };
         if (error) {
           console.warn(`Supabase DB insert error for ${tableName}: ${error.message}. Degrading to file db.`);
@@ -933,6 +983,23 @@ async function queryDb(tableName: string, operation: 'select' | 'insert' | 'upda
           }
         }
         const { data, error } = await q.select();
+        // Keep local fallback file db perfectly in sync with updates
+        try {
+          const db = loadTrackerDb() as any;
+          const localKey = tableName === 'gappify_action_items' ? 'action_items' : 
+                           tableName === 'gappify_action_history' ? 'action_history' : 
+                           tableName === 'gappify_comments' ? 'comments' : 
+                           tableName === 'gappify_notifications' ? 'notifications' : null;
+          if (localKey && db[localKey]) {
+            db[localKey] = db[localKey].map((row: any) => {
+              const matches = args.eq ? Object.entries(args.eq).every(([key, val]) => String(row[key]) === String(val)) : false;
+              if (matches) return { ...row, ...args.values };
+              return row;
+            });
+            saveTrackerDb(db);
+          }
+        } catch (e) {}
+
         if (!error && data) return { data: data[0] || args.values, isSupabase: true };
         if (error) {
           console.warn(`Supabase DB update error for ${tableName}: ${error.message}. Degrading to file db.`);
@@ -945,6 +1012,22 @@ async function queryDb(tableName: string, operation: 'select' | 'insert' | 'upda
           }
         }
         const { error } = await q;
+        // Keep local fallback file db perfectly in sync with deletions
+        try {
+          const db = loadTrackerDb() as any;
+          const localKey = tableName === 'gappify_action_items' ? 'action_items' : 
+                           tableName === 'gappify_action_history' ? 'action_history' : 
+                           tableName === 'gappify_comments' ? 'comments' : 
+                           tableName === 'gappify_notifications' ? 'notifications' : null;
+          if (localKey && db[localKey]) {
+            db[localKey] = db[localKey].filter((row: any) => {
+              const matches = args.eq ? Object.entries(args.eq).every(([key, val]) => String(row[key]) === String(val)) : false;
+              return !matches;
+            });
+            saveTrackerDb(db);
+          }
+        } catch (e) {}
+
         if (!error) return { success: true, isSupabase: true };
         if (error) {
           console.warn(`Supabase DB delete error for ${tableName}: ${error.message}. Degrading to file db.`);
@@ -1334,16 +1417,35 @@ app.post('/api/gappify/bootstrap', gappifyAuthMiddleware, async (req: any, res) 
   }
 });
 
+let cachedSupabaseActive: boolean | null = null;
+let lastSupabaseCheckTime = 0;
+
 async function checkSupabaseActive(): Promise<boolean> {
+  const now = Date.now();
+  if (cachedSupabaseActive !== null && (now - lastSupabaseCheckTime < 30000)) {
+    return cachedSupabaseActive;
+  }
   try {
     const url = process.env.VITE_SUPABASE_URL;
     const key = process.env.VITE_SUPABASE_ANON_KEY;
-    if (!url || !key) return false;
+    if (!url || !key) {
+      cachedSupabaseActive = false;
+      lastSupabaseCheckTime = now;
+      return false;
+    }
     const supabase = getSupabase();
-    if (!supabase) return false;
+    if (!supabase) {
+      cachedSupabaseActive = false;
+      lastSupabaseCheckTime = now;
+      return false;
+    }
     const { data, error } = await supabase.from('gappify_statuses').select('id').limit(1);
-    return !error;
+    cachedSupabaseActive = !error;
+    lastSupabaseCheckTime = now;
+    return cachedSupabaseActive;
   } catch (e) {
+    cachedSupabaseActive = false;
+    lastSupabaseCheckTime = now;
     return false;
   }
 }
@@ -1476,14 +1578,23 @@ app.post('/api/gappify/customers', gappifyAuthMiddleware, async (req: any, res) 
   }
 });
 
-// GET Users directory (Admin Only)
+// GET Users directory (Filtered securely by role for dropdown population)
 app.get('/api/gappify/users', gappifyAuthMiddleware, async (req: any, res) => {
-  if (req.user.role !== 'gappify_admin') {
-    return res.status(403).json({ error: 'Forbidden', message: 'Users directory index is restricted to Gappify Administrators.' });
-  }
-  
   const result = await queryDb('gappify_users', 'select');
-  res.json(result.data || []);
+  const allUsers = result.data || [];
+  
+  if (req.user.role === 'gappify_admin' || req.user.role === 'gappify_member') {
+    res.json(allUsers);
+  } else {
+    // Customer users can see customer users of their tenant and Gappify team members assigned to their project
+    const filtered = allUsers.filter((u: any) => {
+      const belongsToTenant = u.customer_id === req.user.customerId || (u.accessibleProjects && u.accessibleProjects.includes(req.user.customerId));
+      const isAssignedGappifyStaff = (u.role === 'gappify_admin' || u.role === 'gappify_member') && 
+        (u.accessibleProjects && u.accessibleProjects.includes(req.user.customerId));
+      return belongsToTenant || isAssignedGappifyStaff;
+    });
+    res.json(filtered);
+  }
 });
 
 // POST Users management (Admin Only)
