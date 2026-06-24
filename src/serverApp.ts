@@ -523,7 +523,18 @@ app.get(['/oauth-callback', '/oauth-callback/'], (req, res) => {
 // GAPPIFY IMPLEMENTATION TRACKER DATABASE SYSTEM
 // ==========================================
 
-const TRACKER_DB_PATH = path.join(process.cwd(), 'db_action_tracker.json');
+function getWritablePath(filename: string): string {
+  try {
+    const testPath = path.join(process.cwd(), '.test_write');
+    fs.writeFileSync(testPath, 'test');
+    fs.unlinkSync(testPath);
+    return path.join(process.cwd(), filename);
+  } catch (e) {
+    return path.join('/tmp', filename);
+  }
+}
+
+const TRACKER_DB_PATH = getWritablePath('db_action_tracker.json');
 
 const INITIAL_TRACKER_DB = {
   statuses: [
@@ -575,7 +586,15 @@ function saveTrackerDb(data: any) {
 }
 
 // Helper functions to manage unified RTP state
-async function getRtpAppState(): Promise<{ team: any[], projects: any[], matrix: any[] }> {
+const defaultStatuses = [
+  { id: 'not_started', label: 'Not Started', color: '#64748B' },
+  { id: 'in_progress', label: 'In Progress', color: '#06B6D4' },
+  { id: 'on_hold', label: 'On Hold', color: '#F59E0B' },
+  { id: 'completed', label: 'Completed', color: '#10B981' },
+  { id: 'blocked', label: 'Blocked', color: '#EF4444' }
+];
+
+async function getRtpAppState(): Promise<{ team: any[], projects: any[], matrix: any[], statuses: any[] }> {
   try {
     const url = process.env.VITE_SUPABASE_URL;
     const key = process.env.VITE_SUPABASE_ANON_KEY;
@@ -591,7 +610,8 @@ async function getRtpAppState(): Promise<{ team: any[], projects: any[], matrix:
           return {
             team: Array.isArray(data.team) ? data.team : [],
             projects: Array.isArray(data.projects) ? data.projects : [],
-            matrix: Array.isArray(data.matrix) ? data.matrix : []
+            matrix: Array.isArray(data.matrix) ? data.matrix : [],
+            statuses: Array.isArray(data.statuses) ? data.statuses : defaultStatuses
           };
         }
       }
@@ -602,24 +622,25 @@ async function getRtpAppState(): Promise<{ team: any[], projects: any[], matrix:
 
   // Fallback to local db.json
   try {
-    const dbPath = path.join(process.cwd(), 'db.json');
+    const dbPath = getWritablePath('db.json');
     if (fs.existsSync(dbPath)) {
       const content = fs.readFileSync(dbPath, 'utf8');
       const db = JSON.parse(content);
       return {
         team: Array.isArray(db.team) ? db.team : [],
         projects: Array.isArray(db.projects) ? db.projects : [],
-        matrix: Array.isArray(db.matrix) ? db.matrix : []
+        matrix: Array.isArray(db.matrix) ? db.matrix : [],
+        statuses: Array.isArray(db.statuses) ? db.statuses : defaultStatuses
       };
     }
   } catch (err) {
     console.warn('Could not read db.json:', err);
   }
 
-  return { team: [], projects: [], matrix: [] };
+  return { team: [], projects: [], matrix: [], statuses: defaultStatuses };
 }
 
-async function saveRtpAppState(state: { team: any[], projects: any[], matrix: any[] }) {
+async function saveRtpAppState(state: { team: any[], projects: any[], matrix: any[], statuses?: any[] }) {
   try {
     const url = process.env.VITE_SUPABASE_URL;
     const key = process.env.VITE_SUPABASE_ANON_KEY;
@@ -638,7 +659,7 @@ async function saveRtpAppState(state: { team: any[], projects: any[], matrix: an
 
   // Fallback to local db.json
   try {
-    const dbPath = path.join(process.cwd(), 'db.json');
+    const dbPath = getWritablePath('db.json');
     fs.writeFileSync(dbPath, JSON.stringify(state, null, 2), 'utf8');
     return true;
   } catch (err) {
@@ -667,23 +688,41 @@ async function syncRosterToDb() {
 async function queryDb(tableName: string, operation: 'select' | 'insert' | 'update' | 'delete', args: any = {}): Promise<{ data?: any, success?: boolean, isSupabase: boolean }> {
   const isSupabaseActive = await checkSupabaseActive();
 
-  // 1. Intercept Statuses (completely static)
+  // 1. Intercept Statuses (completely dynamic)
   if (tableName === 'gappify_statuses') {
-    const staticStatuses = [
-      { id: 'not_started', label: 'Not Started', color: '#64748B' },
-      { id: 'in_progress', label: 'In Progress', color: '#06B6D4' },
-      { id: 'on_hold', label: 'On Hold', color: '#F59E0B' },
-      { id: 'completed', label: 'Completed', color: '#10B981' },
-      { id: 'blocked', label: 'Blocked', color: '#EF4444' }
-    ];
+    const state = await getRtpAppState();
+    const currentStatuses = state.statuses || defaultStatuses;
+
     if (operation === 'select') {
-      let data = staticStatuses;
+      let data = currentStatuses;
       if (args.eq && args.eq.id) {
-        data = data.filter(s => s.id === args.eq.id);
+        data = data.filter((s: any) => s.id === args.eq.id);
       }
       return { data, isSupabase: isSupabaseActive };
     }
-    return { data: args.values || {}, isSupabase: isSupabaseActive };
+
+    if (operation === 'insert' || operation === 'update') {
+      const { id, label, color } = args.values;
+      const existingIndex = currentStatuses.findIndex((s: any) => s.id === id);
+      const updatedStatus = { id, label, color };
+
+      if (existingIndex !== -1) {
+        currentStatuses[existingIndex] = { ...currentStatuses[existingIndex], ...updatedStatus };
+      } else {
+        currentStatuses.push(updatedStatus);
+      }
+      state.statuses = currentStatuses;
+      await saveRtpAppState(state);
+      return { data: updatedStatus, isSupabase: isSupabaseActive };
+    }
+
+    if (operation === 'delete' && args.eq && args.eq.id) {
+      state.statuses = currentStatuses.filter((s: any) => s.id !== args.eq.id);
+      await saveRtpAppState(state);
+      return { success: true, isSupabase: isSupabaseActive };
+    }
+
+    return { success: true, isSupabase: isSupabaseActive };
   }
 
   // 2. Intercept Customers / Tenants (derived from Project Roster)
@@ -693,7 +732,7 @@ async function queryDb(tableName: string, operation: 'select' | 'insert' | 'upda
       const mappedCustomers = projects.map((p: any) => ({
         id: p.id,
         name: p.name,
-        domain: (p.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '.com',
+        domain: p.domains || (p.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '.com',
         created_at: p.projectStartDate || p.stageStartDate || new Date().toISOString()
       }));
       let data = mappedCustomers;
@@ -704,7 +743,7 @@ async function queryDb(tableName: string, operation: 'select' | 'insert' | 'upda
     }
 
     if (operation === 'insert' || operation === 'update') {
-      const { id, name } = args.values;
+      const { id, name, domain, domains } = args.values;
       const state = await getRtpAppState();
       let existingIndex = state.projects.findIndex((p: any) => p.id === id);
 
@@ -716,7 +755,8 @@ async function queryDb(tableName: string, operation: 'select' | 'insert' | 'upda
         clientSize: existingIndex !== -1 ? state.projects[existingIndex].clientSize : 'Mid-Market',
         stage: existingIndex !== -1 ? state.projects[existingIndex].stage : 'Initial',
         stageStartDate: existingIndex !== -1 ? state.projects[existingIndex].stageStartDate : new Date().toISOString(),
-        integrationType: existingIndex !== -1 ? state.projects[existingIndex].integrationType : 'Mixed Integration'
+        integrationType: existingIndex !== -1 ? state.projects[existingIndex].integrationType : 'Mixed Integration',
+        domains: domains || domain || (existingIndex !== -1 ? state.projects[existingIndex].domains : undefined)
       };
 
       if (existingIndex !== -1) {
@@ -1037,7 +1077,10 @@ async function gappifyAuthMiddleware(req: any, res: any, next: any) {
       // Find project where user might match by domain
       const customersResult = await queryDb('gappify_customers', 'select');
       const customers = customersResult.data || [];
-      const matchingCustomer = customers.find((c: any) => c.domain.trim().toLowerCase() === domain);
+      const matchingCustomer = customers.find((c: any) => {
+        const allowedDomains = (c.domain || '').split(',').map((d: any) => d.trim().toLowerCase());
+        return allowedDomains.includes(domain);
+      });
       if (matchingCustomer) {
         role = 'customer_user';
         customerId = matchingCustomer.id;
@@ -1355,6 +1398,36 @@ app.post('/api/gappify/statuses', gappifyAuthMiddleware, async (req: any, res) =
   }
 });
 
+// DELETE Statuses (Admin Only)
+app.delete('/api/gappify/statuses/:id', gappifyAuthMiddleware, async (req: any, res) => {
+  try {
+    if (req.user.role !== 'gappify_admin') {
+      return res.status(403).json({ error: 'Forbidden', message: 'Master status deletions are restricted to Gappify Administrators.' });
+    }
+    const { id } = req.params;
+    if (!id) {
+      return res.status(400).json({ error: 'Bad Request', message: 'Status ID is required.' });
+    }
+
+    await queryDb('gappify_statuses', 'delete', { eq: { id } });
+
+    // Write audit trail
+    await queryDb('gappify_audit_logs', 'insert', {
+      values: {
+        id: 'audit-' + Math.random().toString(36).substr(2, 9),
+        user_email: req.user.email,
+        action_type: 'STATUS_LIST_CONFIG_DELETE',
+        details: `Admin deleted master status ${id}`,
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    res.json({ success: true });
+  } catch (error: any) {
+    res.status(500).json({ error: 'Internal Server Error', message: error.message });
+  }
+});
+
 // GET Customers (Tenants)
 app.get('/api/gappify/customers', gappifyAuthMiddleware, async (req: any, res) => {
   const result = await queryDb('gappify_customers', 'select');
@@ -1384,7 +1457,7 @@ app.post('/api/gappify/customers', gappifyAuthMiddleware, async (req: any, res) 
       return res.status(400).json({ error: 'Bad Request', message: 'Tenant ID and Name are required fields.' });
     }
 
-    const insertRes = await queryDb('gappify_customers', 'insert', { values: { id, name } });
+    const insertRes = await queryDb('gappify_customers', 'insert', { values: { id, name, domain } });
     const finalRecord = insertRes.data;
 
     await queryDb('gappify_audit_logs', 'insert', {

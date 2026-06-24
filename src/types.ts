@@ -88,6 +88,7 @@ export interface Project {
     completedAt?: string;
     updatedBy?: string;
   }[];
+  domains?: string;
 }
 
 export interface JiraSyncDetails {

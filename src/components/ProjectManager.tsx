@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Project, StageName, ClientSize, IntegrationType, TeamMember, TeamMemberForecast, StageStandard, AssignmentChange, UserSettings, BackupPlan } from '../types';
 import { format, parseISO, isValid, addWeeks, differenceInWeeks, differenceInDays, isWithinInterval } from 'date-fns';
-import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing, MessageSquare, Sparkles, Award, AlertTriangle, X, Send, RefreshCw, ArrowRight, Link2, Umbrella } from 'lucide-react';
+import { Plus, Trash2, Save, AlertCircle, Upload, Loader2, Search, History, ChevronDown, ChevronRight, Clock, Download, Users, ZapOff, CheckCircle2, PauseCircle, BellRing, MessageSquare, Sparkles, Award, AlertTriangle, X, Send, RefreshCw, ArrowRight, Link2, Umbrella, Globe } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { generateProjectSummary } from '../services/geminiService';
@@ -479,6 +479,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
   const [newProjectStage, setNewProjectStage] = useState<StageName>('Initial' as StageName);
   const [newProjectStartDate, setNewProjectStartDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [newProjectInitialDate, setNewProjectInitialDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [newProjectDomains, setNewProjectDomains] = useState('');
   const [sortField, setSortField] = useState<keyof Project | 'pmName' | 'faName' | 'delay'>('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [isSavingLocal, setIsSavingLocal] = useState(false);
@@ -1027,7 +1028,8 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
       projectStartDate: initialDate,
       stageStartDate: new Date(newProjectStartDate).toISOString(),
       integrationType: newProjectType,
-      history: [{ stage: newProjectStage, startedAt: new Date(newProjectStartDate).toISOString(), updatedBy: teamMembers.find(m => m.id === currentMemberId)?.name || 'System' }]
+      history: [{ stage: newProjectStage, startedAt: new Date(newProjectStartDate).toISOString(), updatedBy: teamMembers.find(m => m.id === currentMemberId)?.name || 'System' }],
+      domains: newProjectDomains.trim()
     };
     
     setLocalProjects([newProj, ...localProjects]);
@@ -1038,6 +1040,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
     setNewProjectFA('');
     setNewProjectStartDate(format(new Date(), 'yyyy-MM-dd'));
     setNewProjectInitialDate(format(new Date(), 'yyyy-MM-dd'));
+    setNewProjectDomains('');
     setIsAddModalOpen(false);
     if (error) setError(null);
   };
@@ -1739,6 +1742,17 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                       ))}
                     </select>
                   </div>
+
+                  <div className="md:col-span-2">
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Customer Email Domains (Optional)</label>
+                    <input 
+                      type="text" 
+                      value={newProjectDomains}
+                      onChange={e => setNewProjectDomains(e.target.value)}
+                      placeholder="e.g. acme.com, partner.com, external.com (comma-separated)"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white text-sm"
+                    />
+                  </div>
                 </div>
               </div>
               
@@ -2422,6 +2436,31 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                               </div>
                             );
                           })()}
+
+                          {/* CUSTOMER EMAIL DOMAINS SECTION */}
+                          <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-800">
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 text-left">
+                              <div className="flex items-center gap-2.5">
+                                <div className="p-1.5 bg-cyan-100 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-400 rounded-lg">
+                                  <Globe size={16} />
+                                </div>
+                                <div>
+                                  <h4 className="text-xs font-bold uppercase tracking-widest text-slate-800 dark:text-slate-200">Customer Email Domains</h4>
+                                  <p className="text-[10px] text-slate-500">Define email domains that map users to this tenant. Supports multiple domains separated by commas.</p>
+                                </div>
+                              </div>
+                              <div className="flex-1 max-w-md w-full">
+                                <input 
+                                  type="text"
+                                  placeholder="e.g. customer.com, partner.com, external-dev.com"
+                                  value={p.domains || ''}
+                                  onChange={e => handleUpdate(p.id, 'domains', e.target.value)}
+                                  disabled={!isAuthorizedToEdit(p)}
+                                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-1.5 outline-none text-slate-900 dark:text-slate-100 text-xs focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all"
+                                />
+                              </div>
+                            </div>
+                          </div>
 
                           {/* JIRA ENTERPRISE SYNC HUB */}
                           <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-800">

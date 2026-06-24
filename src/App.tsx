@@ -12,7 +12,7 @@ import { BackupPlansManager } from './components/BackupPlansManager';
 import { Chatbot } from './components/Chatbot';
 import { differenceInWeeks, isValid, parseISO } from 'date-fns';
 import { Reports } from './components/Reports';
-import { ChartGantt, ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut, User, Activity, Umbrella } from 'lucide-react';
+import { ChartGantt, ClipboardList, Timer, TrendingUp, LayoutDashboard, ListTodo, Download, Settings2, ShieldAlert, TableProperties, Users, Moon, Sun, Menu, X, Cpu, ChevronLeft, ChevronRight, Loader2, Save, ChevronDown, Info, Filter, Search, Clock, Zap, BarChart3, LogOut, User, Activity, Umbrella, Trash2, Edit3 } from 'lucide-react';
 import { Project, TeamMember, StageStandard, AssignmentChange, ProjectForecast, UserSettings, BackupPlan } from './types';
 import { api } from './services/api';
 import { motion, AnimatePresence } from 'motion/react';
@@ -153,6 +153,119 @@ export default function App() {
   };
 
   const [userSettings, setUserSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
+  
+  // App Statuses states
+  const [appStatuses, setAppStatuses] = useState<any[]>([]);
+  const [loadingStatuses, setLoadingStatuses] = useState<boolean>(false);
+  const [statusIdInput, setStatusIdInput] = useState('');
+  const [statusLabelInput, setStatusLabelInput] = useState('');
+  const [statusColorInput, setStatusColorInput] = useState('#64748B');
+  const [editingStatusId, setEditingStatusId] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+
+  const fetchAppStatuses = async () => {
+    try {
+      setLoadingStatuses(true);
+      const sessionData = await supabase.auth.getSession();
+      const token = sessionData.data.session?.access_token || '';
+      const email = user?.email || '';
+      const name = user?.user_metadata?.full_name || user?.user_metadata?.name || email.split('@')[0] || '';
+
+      const response = await fetch('/api/gappify/statuses', {
+        headers: {
+          'Authorization': token ? `Bearer ${token}` : '',
+          'x-user-email': email,
+          'x-user-name': name
+        }
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setAppStatuses(data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch statuses in settings:', err);
+    } finally {
+      setLoadingStatuses(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'settings' && user?.email) {
+      fetchAppStatuses();
+    }
+  }, [activeTab, user?.email]);
+
+  const handleSaveAppStatus = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!statusIdInput.trim() || !statusLabelInput.trim()) {
+      setStatusError('Status ID and Label are required.');
+      return;
+    }
+    setStatusError(null);
+
+    try {
+      const sessionData = await supabase.auth.getSession();
+      const token = sessionData.data.session?.access_token || '';
+      const email = user?.email || '';
+      const name = user?.user_metadata?.full_name || user?.user_metadata?.name || email.split('@')[0] || '';
+
+      const response = await fetch('/api/gappify/statuses', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': token ? `Bearer ${token}` : '',
+          'x-user-email': email,
+          'x-user-name': name
+        },
+        body: JSON.stringify({
+          id: statusIdInput.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_'),
+          label: statusLabelInput.trim(),
+          color: statusColorInput
+        })
+      });
+
+      if (response.ok) {
+        setStatusIdInput('');
+        setStatusLabelInput('');
+        setStatusColorInput('#64748B');
+        setEditingStatusId(null);
+        fetchAppStatuses();
+      } else {
+        const errData = await response.json();
+        setStatusError(errData.message || 'Failed to save status.');
+      }
+    } catch (err: any) {
+      setStatusError(err.message || 'Error saving status.');
+    }
+  };
+
+  const handleDeleteAppStatus = async (id: string) => {
+    setStatusError(null);
+    try {
+      const sessionData = await supabase.auth.getSession();
+      const token = sessionData.data.session?.access_token || '';
+      const email = user?.email || '';
+      const name = user?.user_metadata?.full_name || user?.user_metadata?.name || email.split('@')[0] || '';
+
+      const response = await fetch(`/api/gappify/statuses/${id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': token ? `Bearer ${token}` : '',
+          'x-user-email': email,
+          'x-user-name': name
+        }
+      });
+
+      if (response.ok) {
+        fetchAppStatuses();
+      } else {
+        const errData = await response.json();
+        setStatusError(errData.message || 'Failed to delete status.');
+      }
+    } catch (err: any) {
+      setStatusError(err.message || 'Error deleting status.');
+    }
+  };
   
   // Filters
   const [showRolePM, setShowRolePM] = useState(true);
@@ -1251,6 +1364,132 @@ export default function App() {
                               </div>
                             </div>
                           </div>
+                        </div>
+                      </div>
+
+                      {/* Status Configurator */}
+                      <div className="pt-6 mt-6 border-t border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center gap-2 mb-4">
+                          <ListTodo size={18} className="text-cyan-500" />
+                          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 uppercase tracking-widest">Master Checklist Statuses</h3>
+                        </div>
+                        <p className="text-xs text-slate-500 mb-4">
+                          Define and customize the statuses available for checklist action items in the Action Tracker.
+                        </p>
+
+                        <form onSubmit={handleSaveAppStatus} className="bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl p-4 mb-4 space-y-4">
+                          <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                            {editingStatusId ? 'Edit Status' : 'Add New Status'}
+                          </h4>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="flex flex-col gap-1">
+                              <label className="text-[10px] font-bold text-slate-500 uppercase">Status ID</label>
+                              <input 
+                                type="text"
+                                placeholder="e.g. active"
+                                disabled={editingStatusId !== null}
+                                value={statusIdInput}
+                                onChange={e => setStatusIdInput(e.target.value)}
+                                className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs outline-none focus:border-cyan-500 transition-colors font-mono disabled:opacity-60"
+                              />
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              <label className="text-[10px] font-bold text-slate-500 uppercase">Label</label>
+                              <input 
+                                type="text"
+                                placeholder="e.g. Active"
+                                value={statusLabelInput}
+                                onChange={e => setStatusLabelInput(e.target.value)}
+                                className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs outline-none focus:border-cyan-500 transition-colors"
+                              />
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              <label className="text-[10px] font-bold text-slate-500 uppercase">Color</label>
+                              <div className="flex items-center gap-2">
+                                <input 
+                                  type="color"
+                                  value={statusColorInput}
+                                  onChange={e => setStatusColorInput(e.target.value)}
+                                  className="w-8 h-8 rounded cursor-pointer border border-slate-200 dark:border-slate-700 bg-transparent"
+                                />
+                                <input 
+                                  type="text"
+                                  placeholder="#64748B"
+                                  value={statusColorInput}
+                                  onChange={e => setStatusColorInput(e.target.value)}
+                                  className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-cyan-500 transition-colors font-mono"
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          {statusError && (
+                            <p className="text-xs text-rose-500 font-bold">{statusError}</p>
+                          )}
+
+                          <div className="flex justify-end gap-2 pt-2">
+                            {editingStatusId && (
+                              <button 
+                                type="button"
+                                onClick={() => {
+                                  setEditingStatusId(null);
+                                  setStatusIdInput('');
+                                  setStatusLabelInput('');
+                                  setStatusColorInput('#64748B');
+                                }}
+                                className="px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg transition-all"
+                              >
+                                Cancel
+                              </button>
+                            )}
+                            <button 
+                              type="submit"
+                              className="px-4 py-1.5 text-xs font-bold text-white bg-cyan-600 hover:bg-cyan-500 rounded-lg transition-all shadow shadow-cyan-600/10 cursor-pointer"
+                            >
+                              {editingStatusId ? 'Update Status' : 'Add Status'}
+                            </button>
+                          </div>
+                        </form>
+
+                        <div className="space-y-2 max-h-60 overflow-y-auto">
+                          {loadingStatuses ? (
+                            <div className="text-center py-4 text-xs text-slate-400">Loading statuses...</div>
+                          ) : appStatuses.length === 0 ? (
+                            <div className="text-center py-4 text-xs text-slate-400">No custom statuses configured.</div>
+                          ) : (
+                            appStatuses.map(status => (
+                              <div key={status.id} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl">
+                                <div className="flex items-center gap-3">
+                                  <span className="w-3.5 h-3.5 rounded-full shadow-sm border border-black/10 animate-pulse" style={{ backgroundColor: status.color }} />
+                                  <div className="flex flex-col">
+                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{status.label}</span>
+                                    <span className="text-[10px] font-mono text-slate-400">{status.id} • {status.color}</span>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button 
+                                    onClick={() => {
+                                      setEditingStatusId(status.id);
+                                      setStatusIdInput(status.id);
+                                      setStatusLabelInput(status.label);
+                                      setStatusColorInput(status.color || '#64748B');
+                                    }}
+                                    className="p-1.5 text-slate-400 hover:text-cyan-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                                    title="Edit status"
+                                  >
+                                    <Edit3 size={14} />
+                                  </button>
+                                  <button 
+                                    onClick={() => handleDeleteAppStatus(status.id)}
+                                    className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                                    title="Delete status"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </div>
+                            ))
+                          )}
                         </div>
                       </div>
                     </>

@@ -541,68 +541,68 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving, projects = []
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-md overflow-hidden"
+              className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-xl overflow-hidden"
             >
-              <div className="p-6">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="p-3 bg-cyan-100 dark:bg-cyan-900/30 rounded-xl text-cyan-600 dark:text-cyan-400">
-                    <Plus size={24} />
+              <div className="p-5">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="p-2.5 bg-cyan-100 dark:bg-cyan-900/30 rounded-xl text-cyan-600 dark:text-cyan-400">
+                    <Plus size={20} />
                   </div>
                   <div>
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">Add Team Member</h3>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">Add Team Member</h3>
                     <p className="text-xs text-slate-500">Create a new member profile for the resource pool.</p>
                   </div>
                 </div>
                 
-                <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Full Name</label>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1 ml-1">Full Name</label>
                     <input 
                       autoFocus
                       type="text" 
                       value={newMemberName}
                       onChange={e => setNewMemberName(e.target.value)}
                       placeholder="e.g. John Doe"
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white mb-4"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white text-xs"
                     />
                   </div>
                   
                   <div>
-                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Email Address</label>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1 ml-1">Email Address</label>
                     <input 
                       type="email" 
                       value={newMemberEmail}
                       onChange={e => setNewMemberEmail(e.target.value)}
                       placeholder="e.g. john@gappify.com"
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white mb-4"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white text-xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Jira Name Mapping (Optional)</label>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1 ml-1">Jira Name Mapping (Optional)</label>
                     <input 
                       type="text" 
                       value={newMemberJiraName}
                       onChange={e => setNewMemberJiraName(e.target.value)}
-                      placeholder="e.g. John Doe (exactly as in Jira)"
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white mb-4"
+                      placeholder="e.g. John Doe"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-all text-slate-900 dark:text-white text-xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Google Chat numeric user ID (Optional)</label>
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1 ml-1">Google Chat numeric user ID (Optional)</label>
                     <input 
                       type="text" 
                       value={newMemberGChatUserId}
                       readOnly
                       placeholder="Synced automatically via GChat"
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 outline-none opacity-70 cursor-not-allowed text-slate-900 dark:text-white"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 outline-none opacity-70 cursor-not-allowed text-slate-900 dark:text-white text-xs"
                     />
                   </div>
                   
-                  <div>
-                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">Member Roles (Select all that apply)</label>
-                    <div className="flex gap-3 mb-4">
+                  <div className="md:col-span-2">
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1 ml-1">Member Roles (Select all that apply)</label>
+                    <div className="flex gap-2">
                       {(['PM', 'FA', 'customer'] as Role[]).map(role => (
                         <button
                           key={role}
@@ -614,7 +614,7 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving, projects = []
                             );
                           }}
                           className={cn(
-                            "flex-1 py-3 px-4 rounded-xl text-sm font-bold border transition-all capitalize",
+                            "flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-all capitalize",
                             newMemberRoles.includes(role)
                               ? "bg-cyan-50 border-cyan-500 text-cyan-600 dark:bg-cyan-900/20 shadow-sm shadow-cyan-500/10"
                               : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700"
@@ -627,17 +627,16 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving, projects = []
                   </div>
 
                   {newMemberRoles.includes('customer') && (
-                    <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3 mb-4 space-y-2">
+                    <div className="md:col-span-2 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-1">
                       <label className="block text-[10px] uppercase font-bold text-slate-500">Accessible Onboarding Projects</label>
-                      <p className="text-[11px] text-slate-400">Select which projects this external customer user is permitted to access.</p>
-                      <div className="max-h-32 overflow-y-auto space-y-1.5 border border-slate-200 dark:border-slate-700/50 p-2 rounded bg-white dark:bg-slate-900">
+                      <div className="max-h-24 overflow-y-auto space-y-1.5 border border-slate-200 dark:border-slate-700/50 p-2 rounded bg-white dark:bg-slate-900">
                         {projects.length === 0 ? (
-                          <div className="text-xs text-slate-400 italic">No projects available in the roster.</div>
+                          <div className="text-[10px] text-slate-400 italic">No projects available in the roster.</div>
                         ) : (
                           projects.map(p => {
                             const isChecked = newMemberAccessibleProjects.includes(p.id);
                             return (
-                              <label key={p.id} className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 p-1 rounded">
+                              <label key={p.id} className="flex items-center gap-2 text-[10px] text-slate-700 dark:text-slate-300 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 p-0.5 rounded">
                                 <input
                                   type="checkbox"
                                   checked={isChecked}
@@ -659,21 +658,22 @@ export function TeamManager({ teamMembers, onUpdateTeam, isSaving, projects = []
                     </div>
                   )}
 
-                  <div>
-                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1.5 ml-1">System Permissions</label>
-                    <div className="flex gap-3">
+                  <div className="md:col-span-2">
+                    <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1 ml-1">System Permissions</label>
+                    <div className="flex gap-2">
                       {(['System Manager', 'System User'] as AdminRole[]).map(role => (
                         <button
                           key={role}
+                          type="button"
                           onClick={() => setNewMemberAdminRole(role)}
                           className={cn(
-                            "flex-1 py-3 px-4 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-2",
+                            "flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-2",
                             newMemberAdminRole === role
                               ? "bg-emerald-50 border-emerald-500 text-emerald-600 dark:bg-emerald-900/20 shadow-sm shadow-emerald-500/10"
                               : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700"
                           )}
                         >
-                          {role === 'System Manager' ? <ShieldCheck size={14}/> : <User size={14}/>}
+                          {role === 'System Manager' ? <ShieldCheck size={12}/> : <User size={12}/>}
                           {role}
                         </button>
                       ))}
