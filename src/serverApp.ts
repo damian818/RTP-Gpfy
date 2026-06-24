@@ -568,6 +568,9 @@ const INITIAL_TRACKER_DB = {
 };
 
 let trackerDbInMemory: any = null;
+let loadTrackerDbPromise: Promise<any> | null = null;
+let saveTimeout: NodeJS.Timeout | null = null;
+let saveQueuePromise: Promise<any> = Promise.resolve();
 
 async function loadTrackerDbFromSupabase(): Promise<any> {
   try {
@@ -635,40 +638,66 @@ async function loadTrackerDb() {
   if (trackerDbInMemory) {
     return trackerDbInMemory;
   }
-  
-  const supabaseDb = await loadTrackerDbFromSupabase();
-  if (supabaseDb) {
-    trackerDbInMemory = supabaseDb;
-    return trackerDbInMemory;
+  if (loadTrackerDbPromise) {
+    return loadTrackerDbPromise;
   }
 
-  try {
-    if (fs.existsSync(TRACKER_DB_PATH)) {
-      const content = fs.readFileSync(TRACKER_DB_PATH, 'utf8');
-      trackerDbInMemory = JSON.parse(content);
+  loadTrackerDbPromise = (async () => {
+    const supabaseDb = await loadTrackerDbFromSupabase();
+    if (supabaseDb) {
+      trackerDbInMemory = supabaseDb;
       return trackerDbInMemory;
     }
-  } catch (e) {
-    console.warn('Failed to read tracker db from disk:', e);
+
+    try {
+      if (fs.existsSync(TRACKER_DB_PATH)) {
+        const content = fs.readFileSync(TRACKER_DB_PATH, 'utf8');
+        trackerDbInMemory = JSON.parse(content);
+        return trackerDbInMemory;
+      }
+    } catch (e) {
+      console.warn('Failed to read tracker db from disk:', e);
+    }
+
+    trackerDbInMemory = JSON.parse(JSON.stringify(INITIAL_TRACKER_DB));
+    return trackerDbInMemory;
+  })();
+
+  try {
+    return await loadTrackerDbPromise;
+  } finally {
+    loadTrackerDbPromise = null;
+  }
+}
+
+// Background sequential & coalesced saving to prevent race conditions and write-write locks in Supabase.
+function triggerTrackerDbSave() {
+  if (saveTimeout) {
+    clearTimeout(saveTimeout);
   }
 
-  trackerDbInMemory = JSON.parse(JSON.stringify(INITIAL_TRACKER_DB));
-  return trackerDbInMemory;
+  saveTimeout = setTimeout(() => {
+    saveTimeout = null;
+    const dataToSave = JSON.parse(JSON.stringify(trackerDbInMemory));
+
+    saveQueuePromise = saveQueuePromise.then(async () => {
+      const savedToSupabase = await saveTrackerDbToSupabase(dataToSave);
+      if (!savedToSupabase) {
+        try {
+          fs.writeFileSync(TRACKER_DB_PATH, JSON.stringify(dataToSave, null, 2), 'utf8');
+        } catch (e) {
+          console.warn('Cannot write tracker db to disk (read-only filesystem), saved in-memory instead:', e);
+        }
+      }
+    }).catch(err => {
+      console.error('Error saving tracker db in background queue:', err);
+    });
+  }, 50); // 50ms coalescing window
 }
 
 async function saveTrackerDb(data: any) {
   trackerDbInMemory = data;
-
-  const savedToSupabase = await saveTrackerDbToSupabase(data);
-  if (savedToSupabase) {
-    return;
-  }
-
-  try {
-    fs.writeFileSync(TRACKER_DB_PATH, JSON.stringify(data, null, 2), 'utf8');
-  } catch (e) {
-    console.warn('Cannot write tracker db to disk (read-only filesystem), saved in-memory instead:', e);
-  }
+  triggerTrackerDbSave();
 }
 
 // Helper functions to manage unified RTP state
@@ -680,53 +709,81 @@ const defaultStatuses = [
   { id: 'blocked', label: 'Blocked', color: '#EF4444' }
 ];
 
+let rtpAppStateInMemory: any = null;
+let loadRtpAppStatePromise: Promise<any> | null = null;
+
 async function getRtpAppState(): Promise<{ team: any[], projects: any[], matrix: any[], statuses: any[] }> {
-  try {
-    const url = process.env.VITE_SUPABASE_URL;
-    const key = process.env.VITE_SUPABASE_ANON_KEY;
-    if (url && key) {
-      const supabase = getSupabase();
-      if (supabase) {
-        const { data, error } = await supabase
-          .from('app_state')
-          .select('*')
-          .eq('id', 1)
-          .maybeSingle();
-        if (!error && data) {
-          return {
-            team: Array.isArray(data.team) ? data.team : [],
-            projects: Array.isArray(data.projects) ? data.projects : [],
-            matrix: Array.isArray(data.matrix) ? data.matrix : [],
-            statuses: Array.isArray(data.statuses) ? data.statuses : defaultStatuses
-          };
+  if (rtpAppStateInMemory) {
+    return rtpAppStateInMemory;
+  }
+  if (loadRtpAppStatePromise) {
+    return loadRtpAppStatePromise;
+  }
+
+  loadRtpAppStatePromise = (async () => {
+    try {
+      const url = process.env.VITE_SUPABASE_URL;
+      const key = process.env.VITE_SUPABASE_ANON_KEY;
+      if (url && key) {
+        const supabase = getSupabase();
+        if (supabase) {
+          const { data, error } = await supabase
+            .from('app_state')
+            .select('*')
+            .eq('id', 1)
+            .maybeSingle();
+          if (!error && data) {
+            rtpAppStateInMemory = {
+              team: Array.isArray(data.team) ? data.team : [],
+              projects: Array.isArray(data.projects) ? data.projects : [],
+              matrix: Array.isArray(data.matrix) ? data.matrix : [],
+              statuses: Array.isArray(data.statuses) ? data.statuses : defaultStatuses
+            };
+            return rtpAppStateInMemory;
+          }
         }
       }
+    } catch (err) {
+      console.warn('Could not fetch RTP state from Supabase:', err);
     }
-  } catch (err) {
-    console.warn('Could not fetch RTP state from Supabase:', err);
-  }
 
-  // Fallback to local db.json
+    // Fallback to local db.json
+    try {
+      const dbPath = getWritablePath('db.json');
+      if (fs.existsSync(dbPath)) {
+        const content = fs.readFileSync(dbPath, 'utf8');
+        const db = JSON.parse(content);
+        rtpAppStateInMemory = {
+          team: Array.isArray(db.team) ? db.team : [],
+          projects: Array.isArray(db.projects) ? db.projects : [],
+          matrix: Array.isArray(db.matrix) ? db.matrix : [],
+          statuses: Array.isArray(db.statuses) ? db.statuses : defaultStatuses
+        };
+        return rtpAppStateInMemory;
+      }
+    } catch (err) {
+      console.warn('Could not read db.json:', err);
+    }
+
+    rtpAppStateInMemory = { team: [], projects: [], matrix: [], statuses: defaultStatuses };
+    return rtpAppStateInMemory;
+  })();
+
   try {
-    const dbPath = getWritablePath('db.json');
-    if (fs.existsSync(dbPath)) {
-      const content = fs.readFileSync(dbPath, 'utf8');
-      const db = JSON.parse(content);
-      return {
-        team: Array.isArray(db.team) ? db.team : [],
-        projects: Array.isArray(db.projects) ? db.projects : [],
-        matrix: Array.isArray(db.matrix) ? db.matrix : [],
-        statuses: Array.isArray(db.statuses) ? db.statuses : defaultStatuses
-      };
-    }
-  } catch (err) {
-    console.warn('Could not read db.json:', err);
+    return await loadRtpAppStatePromise;
+  } finally {
+    loadRtpAppStatePromise = null;
   }
-
-  return { team: [], projects: [], matrix: [], statuses: defaultStatuses };
 }
 
 async function saveRtpAppState(state: { team: any[], projects: any[], matrix: any[], statuses?: any[] }) {
+  rtpAppStateInMemory = {
+    team: state.team || [],
+    projects: state.projects || [],
+    matrix: state.matrix || [],
+    statuses: state.statuses || (rtpAppStateInMemory ? rtpAppStateInMemory.statuses : defaultStatuses)
+  };
+
   try {
     const url = process.env.VITE_SUPABASE_URL;
     const key = process.env.VITE_SUPABASE_ANON_KEY;
