@@ -35,19 +35,34 @@ interface ActionTrackerProps {
   currentUser: any;
 }
 
+// Global in-memory cache to make tab switches instant and snappy
+let cachedActionTrackerData: {
+  profile: any;
+  dbEngine: { isSupabase: boolean; checked: boolean };
+  statuses: any[];
+  customers: any[];
+  registeredUsers: any[];
+  actions: any[];
+  historyLogs: any[];
+  notifications: any[];
+  auditLogs: any[];
+} | null = null;
+
 export function ActionTracker({ currentUser }: ActionTrackerProps) {
   // Authentication context resolved from backend
-  const [profile, setProfile] = useState<any>(null);
-  const [dbEngine, setDbEngine] = useState<{ isSupabase: boolean; checked: boolean }>({ isSupabase: false, checked: false });
+  const [profile, setProfile] = useState<any>(cachedActionTrackerData?.profile || null);
+  const [dbEngine, setDbEngine] = useState<{ isSupabase: boolean; checked: boolean }>(
+    cachedActionTrackerData?.dbEngine || { isSupabase: false, checked: false }
+  );
 
   // Core Entity States
-  const [statuses, setStatuses] = useState<any[]>([]);
-  const [customers, setCustomers] = useState<any[]>([]);
-  const [registeredUsers, setRegisteredUsers] = useState<any[]>([]);
-  const [actions, setActions] = useState<any[]>([]);
-  const [historyLogs, setHistoryLogs] = useState<any[]>([]);
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [statuses, setStatuses] = useState<any[]>(cachedActionTrackerData?.statuses || []);
+  const [customers, setCustomers] = useState<any[]>(cachedActionTrackerData?.customers || []);
+  const [registeredUsers, setRegisteredUsers] = useState<any[]>(cachedActionTrackerData?.registeredUsers || []);
+  const [actions, setActions] = useState<any[]>(cachedActionTrackerData?.actions || []);
+  const [historyLogs, setHistoryLogs] = useState<any[]>(cachedActionTrackerData?.historyLogs || []);
+  const [notifications, setNotifications] = useState<any[]>(cachedActionTrackerData?.notifications || []);
+  const [auditLogs, setAuditLogs] = useState<any[]>(cachedActionTrackerData?.auditLogs || []);
 
   // Helper to filter Gappify staff assigned to the project and client users allowed for that tenant
   const getSelectableUsers = (customerId: string) => {
@@ -75,7 +90,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
   const [commentError, setCommentError] = useState<string | null>(null);
 
   // Loading/Operation states
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(!cachedActionTrackerData);
   const [submittingTask, setSubmittingTask] = useState<boolean>(false);
   const [adminSection, setAdminSection] = useState<'users' | 'customers' | 'statuses' | 'audit' | 'import'>('import');
   
@@ -124,7 +139,14 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const response = await fetch(url, { ...options, headers });
+      // Force no-cache buster for GET requests to completely bypass browser caching
+      let finalUrl = url;
+      if (!options.method || options.method.toUpperCase() === 'GET') {
+        const separator = finalUrl.includes('?') ? '&' : '?';
+        finalUrl = `${finalUrl}${separator}_t=${Date.now()}`;
+      }
+
+      const response = await fetch(finalUrl, { ...options, headers });
       
       if (response.status === 401) {
         throw new Error('401 Unauthorized: Session token is expired or missing credentials.');
@@ -174,14 +196,29 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
       setNotifications(notificationsList);
       setRegisteredUsers(usersList);
 
+      let auditList: any[] = [];
       // 3. Load admin directories
       if (me.user.role === 'gappify_admin') {
-        const auditList = await apiFetch('/api/gappify/audit-logs');
+        auditList = await apiFetch('/api/gappify/audit-logs');
         setAuditLogs(auditList);
       }
 
       // Set DB engine state based on whether Supabase connection is running
-      setDbEngine({ isSupabase: !!me.isSupabase, checked: true });
+      const engineState = { isSupabase: !!me.isSupabase, checked: true };
+      setDbEngine(engineState);
+
+      // Save to global cache for subsequent instant loads
+      cachedActionTrackerData = {
+        profile: me.user,
+        dbEngine: engineState,
+        statuses: statusesList,
+        customers: customersList,
+        registeredUsers: usersList,
+        actions: actionsList,
+        historyLogs: historyList,
+        notifications: notificationsList,
+        auditLogs: auditList
+      };
     } catch (err: any) {
       console.error('Failed to load tracking records:', err.message);
     } finally {
@@ -192,7 +229,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
   };
 
   useEffect(() => {
-    fetchData();
+    fetchData(!!cachedActionTrackerData);
   }, [currentUser]);
 
   // Load comments when an action item is inspected
@@ -242,6 +279,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
     try {
       const res = await apiFetch('/api/gappify/bootstrap', { method: 'POST' });
       alert(res.message);
+      cachedActionTrackerData = null;
       await fetchData();
     } catch (err: any) {
       alert(`Bootstrap failed: ${err.message}`);
@@ -272,6 +310,9 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
         body: JSON.stringify(payload)
       });
 
+      // Optimistic update
+      setActions(prev => [...prev, savedTask]);
+
       // Reload
       await fetchData(true);
       setShowCreateModal(false);
@@ -297,17 +338,23 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
   // Modify action status quickly from row
   const handleQuickStatusChange = async (action: any, newStatus: string) => {
     try {
+      // Optimistic update
+      setActions(prev => prev.map(a => a.id === action.id ? { ...a, status: newStatus } : a));
+      if (selectedAction && selectedAction.id === action.id) {
+        setSelectedAction(prev => ({ ...prev, status: newStatus }));
+      }
+
       await apiFetch(`/api/gappify/actions/${action.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ status: newStatus })
       });
       await fetchData(true);
       if (selectedAction && selectedAction.id === action.id) {
-        setSelectedAction(prev => ({ ...prev, status: newStatus }));
         loadComments(action.id);
       }
     } catch (err: any) {
       alert(`Status modification failed: ${err.message}`);
+      await fetchData(true);
     }
   };
 
@@ -318,6 +365,12 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
     setFormError(null);
     setSubmittingTask(true);
     try {
+      // Optimistic update
+      setActions(prev => prev.map(a => a.id === editingAction.id ? { ...a, ...editingAction } : a));
+      if (selectedAction && selectedAction.id === editingAction.id) {
+        setSelectedAction(editingAction);
+      }
+
       const saved = await apiFetch(`/api/gappify/actions/${editingAction.id}`, {
         method: 'PATCH',
         body: JSON.stringify(editingAction)
@@ -330,6 +383,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
       }
     } catch (err: any) {
       setFormError(err.message || 'Failed to update action task details.');
+      await fetchData(true);
     } finally {
       setSubmittingTask(false);
     }
@@ -339,11 +393,17 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
   const handleDeleteTask = async (id: string) => {
     if (!window.confirm(`Are you sure you want to permanently delete task ${id}? This will purge associated histories and comments.`)) return;
     try {
+      // Optimistic update
+      setActions(prev => prev.filter(a => a.id !== id));
+      if (selectedAction && selectedAction.id === id) {
+        setSelectedAction(null);
+      }
+
       await apiFetch(`/api/gappify/actions/${id}`, { method: 'DELETE' });
-      setSelectedAction(null);
       await fetchData(true);
     } catch (err: any) {
       alert(`Deletion rejected: ${err.message}`);
+      await fetchData(true);
     }
   };
 
