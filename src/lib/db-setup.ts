@@ -5,37 +5,13 @@ import { supabase } from './supabase';
  * Supabase Database Blueprint Schema Setup DDL
  */
 export const DDL_STATEMENTS = `
--- 1. gappify_statuses
-CREATE TABLE IF NOT EXISTS public.gappify_statuses (
-    id TEXT PRIMARY KEY,
-    label TEXT NOT NULL,
-    color TEXT NOT NULL
-);
-
--- 2. gappify_customers
-CREATE TABLE IF NOT EXISTS public.gappify_customers (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    domain TEXT NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- 3. gappify_users
-CREATE TABLE IF NOT EXISTS public.gappify_users (
-    id TEXT PRIMARY KEY,
-    email TEXT UNIQUE NOT NULL,
-    name TEXT NOT NULL,
-    role TEXT NOT NULL,
-    customer_id TEXT REFERENCES public.gappify_customers(id) ON DELETE SET NULL
-);
-
--- 4. gappify_action_items
+-- 1. gappify_action_items
 CREATE TABLE IF NOT EXISTS public.gappify_action_items (
     id TEXT PRIMARY KEY,
-    customer_id TEXT NOT NULL REFERENCES public.gappify_customers(id) ON DELETE CASCADE,
+    customer_id TEXT NOT NULL,
     title TEXT NOT NULL,
     description TEXT,
-    status TEXT REFERENCES public.gappify_statuses(id) ON DELETE SET NULL,
+    status TEXT,
     priority TEXT NOT NULL,
     owner_name TEXT,
     owner_email TEXT,
@@ -45,7 +21,7 @@ CREATE TABLE IF NOT EXISTS public.gappify_action_items (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 5. gappify_action_history
+-- 2. gappify_action_history
 CREATE TABLE IF NOT EXISTS public.gappify_action_history (
     id TEXT PRIMARY KEY,
     action_id TEXT NOT NULL REFERENCES public.gappify_action_items(id) ON DELETE CASCADE,
@@ -56,7 +32,7 @@ CREATE TABLE IF NOT EXISTS public.gappify_action_history (
     timestamp TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 6. gappify_comments
+-- 3. gappify_comments
 CREATE TABLE IF NOT EXISTS public.gappify_comments (
     id TEXT PRIMARY KEY,
     action_id TEXT NOT NULL REFERENCES public.gappify_action_items(id) ON DELETE CASCADE,
@@ -66,7 +42,7 @@ CREATE TABLE IF NOT EXISTS public.gappify_comments (
     timestamp TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 7. gappify_audit_logs
+-- 4. gappify_audit_logs
 CREATE TABLE IF NOT EXISTS public.gappify_audit_logs (
     id TEXT PRIMARY KEY,
     user_email TEXT NOT NULL,
@@ -75,7 +51,7 @@ CREATE TABLE IF NOT EXISTS public.gappify_audit_logs (
     timestamp TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 8. gappify_notifications
+-- 5. gappify_notifications
 CREATE TABLE IF NOT EXISTS public.gappify_notifications (
     id TEXT PRIMARY KEY,
     action_id TEXT REFERENCES public.gappify_action_items(id) ON DELETE CASCADE,
@@ -86,17 +62,6 @@ CREATE TABLE IF NOT EXISTS public.gappify_notifications (
     status TEXT NOT NULL DEFAULT 'sent',
     timestamp TIMESTAMPTZ DEFAULT NOW()
 );
-
--- Seed Initial Default Data
-INSERT INTO public.gappify_statuses (id, label, color) VALUES
-('not_started', 'Not Started', '#64748B'),
-('in_progress', 'In Progress', '#06B6D4'),
-('on_hold', 'On Hold', '#F59E0B'),
-('completed', 'Completed', '#10B981'),
-('blocked', 'Blocked', '#EF4444')
-ON CONFLICT (id) DO UPDATE SET 
-  label = EXCLUDED.label,
-  color = EXCLUDED.color;
 `;
 
 /**

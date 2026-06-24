@@ -574,8 +574,292 @@ function saveTrackerDb(data: any) {
   fs.writeFileSync(TRACKER_DB_PATH, JSON.stringify(data, null, 2), 'utf8');
 }
 
+// Helper functions to manage unified RTP state
+async function getRtpAppState(): Promise<{ team: any[], projects: any[], matrix: any[] }> {
+  try {
+    const url = process.env.VITE_SUPABASE_URL;
+    const key = process.env.VITE_SUPABASE_ANON_KEY;
+    if (url && key) {
+      const supabase = getSupabase();
+      if (supabase) {
+        const { data, error } = await supabase
+          .from('app_state')
+          .select('*')
+          .eq('id', 1)
+          .maybeSingle();
+        if (!error && data) {
+          return {
+            team: Array.isArray(data.team) ? data.team : [],
+            projects: Array.isArray(data.projects) ? data.projects : [],
+            matrix: Array.isArray(data.matrix) ? data.matrix : []
+          };
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Could not fetch RTP state from Supabase:', err);
+  }
+
+  // Fallback to local db.json
+  try {
+    const dbPath = path.join(process.cwd(), 'db.json');
+    if (fs.existsSync(dbPath)) {
+      const content = fs.readFileSync(dbPath, 'utf8');
+      const db = JSON.parse(content);
+      return {
+        team: Array.isArray(db.team) ? db.team : [],
+        projects: Array.isArray(db.projects) ? db.projects : [],
+        matrix: Array.isArray(db.matrix) ? db.matrix : []
+      };
+    }
+  } catch (err) {
+    console.warn('Could not read db.json:', err);
+  }
+
+  return { team: [], projects: [], matrix: [] };
+}
+
+async function saveRtpAppState(state: { team: any[], projects: any[], matrix: any[] }) {
+  try {
+    const url = process.env.VITE_SUPABASE_URL;
+    const key = process.env.VITE_SUPABASE_ANON_KEY;
+    if (url && key) {
+      const supabase = getSupabase();
+      if (supabase) {
+        const { error } = await supabase
+          .from('app_state')
+          .upsert({ id: 1, ...state, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+        if (!error) return true;
+      }
+    }
+  } catch (err) {
+    console.warn('Could not save RTP state to Supabase:', err);
+  }
+
+  // Fallback to local db.json
+  try {
+    const dbPath = path.join(process.cwd(), 'db.json');
+    fs.writeFileSync(dbPath, JSON.stringify(state, null, 2), 'utf8');
+    return true;
+  } catch (err) {
+    console.warn('Could not write db.json:', err);
+  }
+  return false;
+}
+
+// Helper functions to get Project Roster context from Supabase or Fallback
+async function getProjectsFromAppState(): Promise<any[]> {
+  const state = await getRtpAppState();
+  return state.projects;
+}
+
+async function getTeamFromAppState(): Promise<any[]> {
+  const state = await getRtpAppState();
+  return state.team;
+}
+
+let lastRosterSyncTime = 0;
+async function syncRosterToDb() {
+  // Dynamic roster integration is fully integrated via queryDb. This is a no-op fallback.
+}
+
 // Global double-engine query manager
 async function queryDb(tableName: string, operation: 'select' | 'insert' | 'update' | 'delete', args: any = {}): Promise<{ data?: any, success?: boolean, isSupabase: boolean }> {
+  const isSupabaseActive = await checkSupabaseActive();
+
+  // 1. Intercept Statuses (completely static)
+  if (tableName === 'gappify_statuses') {
+    const staticStatuses = [
+      { id: 'not_started', label: 'Not Started', color: '#64748B' },
+      { id: 'in_progress', label: 'In Progress', color: '#06B6D4' },
+      { id: 'on_hold', label: 'On Hold', color: '#F59E0B' },
+      { id: 'completed', label: 'Completed', color: '#10B981' },
+      { id: 'blocked', label: 'Blocked', color: '#EF4444' }
+    ];
+    if (operation === 'select') {
+      let data = staticStatuses;
+      if (args.eq && args.eq.id) {
+        data = data.filter(s => s.id === args.eq.id);
+      }
+      return { data, isSupabase: isSupabaseActive };
+    }
+    return { data: args.values || {}, isSupabase: isSupabaseActive };
+  }
+
+  // 2. Intercept Customers / Tenants (derived from Project Roster)
+  if (tableName === 'gappify_customers') {
+    if (operation === 'select') {
+      const projects = await getProjectsFromAppState();
+      const mappedCustomers = projects.map((p: any) => ({
+        id: p.id,
+        name: p.name,
+        domain: (p.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '.com',
+        created_at: p.projectStartDate || p.stageStartDate || new Date().toISOString()
+      }));
+      let data = mappedCustomers;
+      if (args.eq && args.eq.id) {
+        data = data.filter((c: any) => c.id === args.eq.id);
+      }
+      return { data, isSupabase: isSupabaseActive };
+    }
+
+    if (operation === 'insert' || operation === 'update') {
+      const { id, name } = args.values;
+      const state = await getRtpAppState();
+      let existingIndex = state.projects.findIndex((p: any) => p.id === id);
+
+      const updatedProject = {
+        id: id || (existingIndex !== -1 ? state.projects[existingIndex].id : 'p' + Math.random().toString(36).substr(2, 9)),
+        name: name || (existingIndex !== -1 ? state.projects[existingIndex].name : ''),
+        pmId: existingIndex !== -1 ? state.projects[existingIndex].pmId : 'u3',
+        faId: existingIndex !== -1 ? state.projects[existingIndex].faId : 'u1',
+        clientSize: existingIndex !== -1 ? state.projects[existingIndex].clientSize : 'Mid-Market',
+        stage: existingIndex !== -1 ? state.projects[existingIndex].stage : 'Initial',
+        stageStartDate: existingIndex !== -1 ? state.projects[existingIndex].stageStartDate : new Date().toISOString(),
+        integrationType: existingIndex !== -1 ? state.projects[existingIndex].integrationType : 'Mixed Integration'
+      };
+
+      if (existingIndex !== -1) {
+        state.projects[existingIndex] = { ...state.projects[existingIndex], ...updatedProject };
+      } else {
+        state.projects.push(updatedProject);
+      }
+
+      await saveRtpAppState(state);
+      return { data: updatedProject, isSupabase: isSupabaseActive };
+    }
+
+    if (operation === 'delete' && args.eq && args.eq.id) {
+      const state = await getRtpAppState();
+      state.projects = state.projects.filter((p: any) => p.id !== args.eq.id);
+      await saveRtpAppState(state);
+      return { success: true, isSupabase: isSupabaseActive };
+    }
+
+    return { success: true, isSupabase: isSupabaseActive };
+  }
+
+  // 3. Intercept Users (derived from Team Roster)
+  if (tableName === 'gappify_users') {
+    const getMappedUsers = async () => {
+      const rosterTeam = await getTeamFromAppState();
+      const mapped = rosterTeam.map((member: any) => {
+        let role = 'gappify_member';
+        if (member.roles && member.roles.includes('customer')) {
+          role = member.adminRole === 'System Manager' ? 'customer_admin' : 'customer_user';
+        } else if (member.roles && (member.roles.includes('PM') || member.roles.includes('FA'))) {
+          role = member.adminRole === 'System Manager' ? 'gappify_admin' : 'gappify_member';
+        } else {
+          role = member.adminRole === 'System Manager' ? 'gappify_admin' : 'gappify_member';
+        }
+
+        let email = member.email || '';
+        if (!email && member.name) {
+          const cleanName = member.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const domain = (member.roles && member.roles.includes('customer')) ? 'customer.com' : 'gappify.com';
+          email = `${cleanName}@${domain}`;
+        }
+
+        return {
+          id: member.id,
+          email: email.trim().toLowerCase(),
+          name: member.name,
+          role: role,
+          customer_id: (member.accessibleProjects && member.accessibleProjects[0]) || null,
+          accessibleProjects: member.accessibleProjects || []
+        };
+      });
+
+      if (!mapped.some(u => u.email === 'damian@gappify.com')) {
+        mapped.push({
+          id: 'damian-super',
+          email: 'damian@gappify.com',
+          name: 'Damian Ortiz',
+          role: 'gappify_admin',
+          customer_id: null,
+          accessibleProjects: []
+        });
+      }
+
+      return mapped;
+    };
+
+    if (operation === 'select') {
+      const users = await getMappedUsers();
+      let data = users;
+      if (args.eq) {
+        if (args.eq.email) {
+          const cleanEmail = String(args.eq.email).trim().toLowerCase();
+          data = data.filter((u: any) => u.email === cleanEmail);
+        }
+        if (args.eq.id) {
+          data = data.filter((u: any) => u.id === args.eq.id);
+        }
+      }
+      return { data, isSupabase: isSupabaseActive };
+    }
+
+    if (operation === 'insert' || operation === 'update') {
+      const { id, email, name, role, customer_id } = args.values;
+      const state = await getRtpAppState();
+      const cleanEmail = String(email || '').trim().toLowerCase();
+
+      let roles: string[] = ['PM'];
+      let adminRole = 'System User';
+      if (role === 'gappify_admin') {
+        roles = ['PM', 'FA'];
+        adminRole = 'System Manager';
+      } else if (role === 'gappify_member') {
+        roles = ['PM'];
+        adminRole = 'System User';
+      } else if (role === 'customer_admin' || role === 'customer_user') {
+        roles = ['customer'];
+        adminRole = role === 'customer_admin' ? 'System Manager' : 'System User';
+      }
+
+      const accessibleProjects = customer_id ? [customer_id] : [];
+
+      let existingIndex = state.team.findIndex((t: any) => (t.email || '').trim().toLowerCase() === cleanEmail);
+      if (existingIndex === -1 && id) {
+        existingIndex = state.team.findIndex((t: any) => t.id === id);
+      }
+
+      const updatedMember = {
+        id: id || (existingIndex !== -1 ? state.team[existingIndex].id : 'u' + Math.random().toString(36).substr(2, 9)),
+        name: name || (existingIndex !== -1 ? state.team[existingIndex].name : ''),
+        email: cleanEmail,
+        roles: roles,
+        adminRole: adminRole,
+        isActive: true,
+        accessibleProjects: accessibleProjects
+      };
+
+      if (existingIndex !== -1) {
+        state.team[existingIndex] = { ...state.team[existingIndex], ...updatedMember };
+      } else {
+        state.team.push(updatedMember);
+      }
+
+      await saveRtpAppState(state);
+      return { data: { id: updatedMember.id, email: cleanEmail, name: updatedMember.name, role, customer_id }, isSupabase: isSupabaseActive };
+    }
+
+    if (operation === 'delete' && args.eq) {
+      const state = await getRtpAppState();
+      if (args.eq.email) {
+        const cleanEmail = String(args.eq.email).trim().toLowerCase();
+        state.team = state.team.filter((t: any) => (t.email || '').trim().toLowerCase() !== cleanEmail);
+      } else if (args.eq.id) {
+        state.team = state.team.filter((t: any) => t.id !== args.eq.id);
+      }
+      await saveRtpAppState(state);
+      return { success: true, isSupabase: isSupabaseActive };
+    }
+
+    return { success: true, isSupabase: isSupabaseActive };
+  }
+
+  // --- Real DB Execution for standard tables (gappify_action_items, gappify_comments, gappify_action_history, gappify_audit_logs, gappify_notifications) ---
   try {
     const supabase = getSupabase();
     if (supabase) {
@@ -695,128 +979,6 @@ async function queryDb(tableName: string, operation: 'select' | 'insert' | 'upda
   return { success: false, isSupabase: false };
 }
 
-// Helper functions to get Project Roster context from Supabase or Fallback
-async function getProjectsFromAppState(): Promise<any[]> {
-  try {
-    const supabase = getSupabase();
-    if (supabase) {
-      const { data, error } = await supabase
-        .from('app_state')
-        .select('projects')
-        .eq('id', 1)
-        .maybeSingle();
-      if (!error && data && Array.isArray(data.projects) && data.projects.length > 0) {
-        return data.projects;
-      }
-    }
-  } catch (err) {
-    console.warn('Could not fetch projects from Supabase app_state:', err);
-  }
-
-  try {
-    if (fs.existsSync(path.join(process.cwd(), 'db.json'))) {
-      const content = fs.readFileSync(path.join(process.cwd(), 'db.json'), 'utf8');
-      const db = JSON.parse(content);
-      if (Array.isArray(db.projects)) {
-        return db.projects;
-      }
-    }
-  } catch (err) {
-    console.warn('Could not read db.json for fallback projects:', err);
-  }
-  return [];
-}
-
-async function getTeamFromAppState(): Promise<any[]> {
-  try {
-    const supabase = getSupabase();
-    if (supabase) {
-      const { data, error } = await supabase
-        .from('app_state')
-        .select('team')
-        .eq('id', 1)
-        .maybeSingle();
-      if (!error && data && Array.isArray(data.team) && data.team.length > 0) {
-        return data.team;
-      }
-    }
-  } catch (err) {
-    console.warn('Could not fetch team from Supabase app_state:', err);
-  }
-
-  try {
-    if (fs.existsSync(path.join(process.cwd(), 'db.json'))) {
-      const content = fs.readFileSync(path.join(process.cwd(), 'db.json'), 'utf8');
-      const db = JSON.parse(content);
-      if (Array.isArray(db.team)) {
-        return db.team;
-      }
-    }
-  } catch (err) {
-    console.warn('Could not read db.json for fallback team:', err);
-  }
-  return [];
-}
-
-let lastRosterSyncTime = 0;
-
-async function syncRosterToDb() {
-  try {
-    const projects = await getProjectsFromAppState();
-    const team = await getTeamFromAppState();
-
-    // 1. Sync projects to gappify_customers
-    for (const p of projects) {
-      if (!p.id) continue;
-      const customerId = p.id;
-      const customerName = p.name || 'Unnamed Project';
-      const domain = (p.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '.com';
-
-      const exists = await queryDb('gappify_customers', 'select', { eq: { id: customerId } });
-      if (exists.data && exists.data.length > 0) {
-        await queryDb('gappify_customers', 'update', { 
-          eq: { id: customerId }, 
-          values: { name: customerName, domain } 
-        });
-      } else {
-        await queryDb('gappify_customers', 'insert', { 
-          values: { id: customerId, name: customerName, domain, created_at: new Date().toISOString() } 
-        });
-      }
-    }
-
-    // 2. Sync team members to gappify_users
-    for (const member of team) {
-      if (!member.email) continue;
-      const cleanEmail = member.email.trim().toLowerCase();
-      const userId = member.id || 'user-' + Math.random().toString(36).substr(2, 9);
-      
-      let role = 'customer_user';
-      if (member.roles && member.roles.includes('customer')) {
-        role = member.adminRole === 'System Manager' ? 'customer_admin' : 'customer_user';
-      } else {
-        role = member.adminRole === 'System Manager' ? 'gappify_admin' : 'gappify_member';
-      }
-
-      const customerId = (member.accessibleProjects && member.accessibleProjects[0]) || null;
-
-      const exists = await queryDb('gappify_users', 'select', { eq: { email: cleanEmail } });
-      if (exists.data && exists.data.length > 0) {
-        await queryDb('gappify_users', 'update', { 
-          eq: { id: exists.data[0].id }, 
-          values: { name: member.name, role, customer_id: customerId } 
-        });
-      } else {
-        await queryDb('gappify_users', 'insert', { 
-          values: { id: userId, email: cleanEmail, name: member.name, role, customer_id: customerId } 
-        });
-      }
-    }
-  } catch (err) {
-    console.error('Error in syncRosterToDb:', err);
-  }
-}
-
 // Authentication & Tenant Role-Resolver Middleware
 async function gappifyAuthMiddleware(req: any, res: any, next: any) {
   try {
@@ -847,48 +1009,34 @@ async function gappifyAuthMiddleware(req: any, res: any, next: any) {
     const cleanEmail = String(email).trim().toLowerCase();
     const domain = cleanEmail.split('@')[1] || '';
 
-    // Trigger throttled background synchronization
-    const now = Date.now();
-    if (now - lastRosterSyncTime > 30000) { // 30 seconds throttle
-      lastRosterSyncTime = now;
-      syncRosterToDb().catch(err => console.error('Error syncing roster in background:', err));
-    }
-
-    // Load registered database users, team roster, & tenants
+    // Load dynamic users from the team roster of the app state
     const usersResult = await queryDb('gappify_users', 'select');
-    const customersResult = await queryDb('gappify_customers', 'select');
-    const rosterTeam = await getTeamFromAppState();
-
     const registeredUsers = usersResult.data || [];
-    const customers = customersResult.data || [];
 
-    // Find in manual gappify_users table OR team members roster
-    const foundUser = registeredUsers.find((u: any) => u.email.trim().toLowerCase() === cleanEmail);
-    const rosterUser = rosterTeam.find((u: any) => (u.email || '').trim().toLowerCase() === cleanEmail);
+    // Find the current user in mapped roster team members
+    const rosterUser = registeredUsers.find((u: any) => u.email === cleanEmail);
 
     let role = 'customer_user';
     let customerId: string | null = null;
     let accessibleProjects: string[] = [];
 
     if (rosterUser) {
-      if (rosterUser.roles.includes('customer')) {
-        role = rosterUser.adminRole === 'System Manager' ? 'customer_admin' : 'customer_user';
-        accessibleProjects = rosterUser.accessibleProjects || [];
-        customerId = accessibleProjects[0] || null;
-      } else {
-        // Gappify internal member
-        role = rosterUser.adminRole === 'System Manager' ? 'gappify_admin' : 'gappify_member';
-        customerId = null;
+      role = rosterUser.role;
+      customerId = rosterUser.customer_id;
+      accessibleProjects = rosterUser.accessibleProjects || [];
+      if (customerId && accessibleProjects.length === 0) {
+        accessibleProjects = [customerId];
       }
-    } else if (foundUser) {
-      role = foundUser.role;
-      customerId = foundUser.customer_id;
-      if (customerId) accessibleProjects = [customerId];
-    } else if (domain === 'gappify.com') {
-      role = (cleanEmail === 'damian@gappify.com') ? 'gappify_admin' : 'gappify_member';
+    } else if (cleanEmail === 'damian@gappify.com') {
+      role = 'gappify_admin';
       customerId = null;
-    } else if (domain) {
-      // Auto-assign role by domain mapping
+    } else if (domain === 'gappify.com') {
+      role = 'gappify_member';
+      customerId = null;
+    } else {
+      // Find project where user might match by domain
+      const customersResult = await queryDb('gappify_customers', 'select');
+      const customers = customersResult.data || [];
       const matchingCustomer = customers.find((c: any) => c.domain.trim().toLowerCase() === domain);
       if (matchingCustomer) {
         role = 'customer_user';
@@ -897,7 +1045,7 @@ async function gappifyAuthMiddleware(req: any, res: any, next: any) {
       } else {
         // Unknown domain fallback for testing
         role = 'customer_user';
-        customerId = 'customer-acme'; 
+        customerId = customers[0]?.id || 'p1'; 
         accessibleProjects = [customerId];
       }
     }
@@ -1209,31 +1357,14 @@ app.post('/api/gappify/statuses', gappifyAuthMiddleware, async (req: any, res) =
 
 // GET Customers (Tenants)
 app.get('/api/gappify/customers', gappifyAuthMiddleware, async (req: any, res) => {
-  // Load standard customers
   const result = await queryDb('gappify_customers', 'select');
-  const staticCustomers = result.data || [];
-
-  // Load projects from the Project Roster to use as dynamic customer tenants
-  const projects = await getProjectsFromAppState();
-  const dynamicCustomers = projects.map((p: any) => ({
-    id: p.id,
-    name: p.name,
-    domain: (p.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') + '.com'
-  }));
-
-  // Merge them, giving preference to dynamic projects, and avoiding ID duplication
-  const mergedCustomers = [...dynamicCustomers];
-  staticCustomers.forEach((sc: any) => {
-    if (!mergedCustomers.some(mc => mc.id === sc.id)) {
-      mergedCustomers.push(sc);
-    }
-  });
+  const customers = result.data || [];
 
   if (req.user.role === 'gappify_admin' || req.user.role === 'gappify_member') {
-    res.json(mergedCustomers);
+    res.json(customers);
   } else {
     // Restricted to user's assigned projects/customerId
-    const restricted = mergedCustomers.filter((c: any) => {
+    const restricted = customers.filter((c: any) => {
       const isAccessible = req.user.accessibleProjects && req.user.accessibleProjects.includes(c.id);
       const isDirectMatch = req.user.customerId && c.id === req.user.customerId;
       return isAccessible || isDirectMatch;
@@ -1249,26 +1380,19 @@ app.post('/api/gappify/customers', gappifyAuthMiddleware, async (req: any, res) 
       return res.status(403).json({ error: 'Forbidden', message: 'Customer Tenant registration is restricted to Gappify Administrators.' });
     }
     const { id, name, domain } = req.body;
-    if (!id || !name || !domain) {
-      return res.status(400).json({ error: 'Bad Request', message: 'Tenant ID, Name, and Email Domain are required fields.' });
+    if (!id || !name) {
+      return res.status(400).json({ error: 'Bad Request', message: 'Tenant ID and Name are required fields.' });
     }
 
-    const selectRes = await queryDb('gappify_customers', 'select', { eq: { id } });
-    let finalRecord;
-    if (selectRes.data && selectRes.data.length > 0) {
-      const updateRes = await queryDb('gappify_customers', 'update', { eq: { id }, values: { name, domain } });
-      finalRecord = updateRes.data;
-    } else {
-      const insertRes = await queryDb('gappify_customers', 'insert', { values: { id, name, domain, created_at: new Date().toISOString() } });
-      finalRecord = insertRes.data;
-    }
+    const insertRes = await queryDb('gappify_customers', 'insert', { values: { id, name } });
+    const finalRecord = insertRes.data;
 
     await queryDb('gappify_audit_logs', 'insert', {
       values: {
         id: 'audit-' + Math.random().toString(36).substr(2, 9),
         user_email: req.user.email,
         action_type: 'CREATE_TENANT',
-        details: `Admin registered/updated customer tenant ${name} (${domain})`,
+        details: `Admin registered/updated customer tenant ${name} (${domain || ''})`,
         timestamp: new Date().toISOString()
       }
     });
@@ -1285,39 +1409,8 @@ app.get('/api/gappify/users', gappifyAuthMiddleware, async (req: any, res) => {
     return res.status(403).json({ error: 'Forbidden', message: 'Users directory index is restricted to Gappify Administrators.' });
   }
   
-  // Load database users
   const result = await queryDb('gappify_users', 'select');
-  const staticUsers = result.data || [];
-
-  // Load roster team members
-  const rosterTeam = await getTeamFromAppState();
-  const dynamicUsers = rosterTeam.map((member: any) => {
-    let role = 'customer_user';
-    if (member.roles && member.roles.includes('customer')) {
-      role = member.adminRole === 'System Manager' ? 'customer_admin' : 'customer_user';
-    } else {
-      role = member.adminRole === 'System Manager' ? 'gappify_admin' : 'gappify_member';
-    }
-    
-    return {
-      id: member.id,
-      email: (member.email || '').trim().toLowerCase(),
-      name: member.name,
-      role: role,
-      customer_id: (member.accessibleProjects && member.accessibleProjects[0]) || null
-    };
-  });
-
-  // Merge them, giving preference to dynamic roster users, and avoiding email duplication
-  const mergedUsers = [...dynamicUsers];
-  staticUsers.forEach((su: any) => {
-    const emailLower = (su.email || '').trim().toLowerCase();
-    if (!mergedUsers.some(mu => (mu.email || '').trim().toLowerCase() === emailLower)) {
-      mergedUsers.push(su);
-    }
-  });
-
-  res.json(mergedUsers);
+  res.json(result.data || []);
 });
 
 // POST Users management (Admin Only)
@@ -1334,16 +1427,11 @@ app.post('/api/gappify/users', gappifyAuthMiddleware, async (req: any, res) => {
     const cleanEmail = email.trim().toLowerCase();
     const userId = id || 'user-' + Math.random().toString(36).substr(2, 9);
 
-    const selectRes = await queryDb('gappify_users', 'select', { eq: { email: cleanEmail } });
-    let finalRecord;
-    if (selectRes.data && selectRes.data.length > 0) {
-      const matchedUser = selectRes.data[0];
-      const updateRes = await queryDb('gappify_users', 'update', { eq: { id: matchedUser.id }, values: { name, role, customer_id: customer_id || null } });
-      finalRecord = updateRes.data;
-    } else {
-      const insertRes = await queryDb('gappify_users', 'insert', { values: { id: userId, email: cleanEmail, name, role, customer_id: customer_id || null } });
-      finalRecord = insertRes.data;
-    }
+    const updateRes = await queryDb('gappify_users', 'update', {
+      eq: { email: cleanEmail },
+      values: { id: userId, email: cleanEmail, name, role, customer_id: customer_id || null }
+    });
+    const finalRecord = updateRes.data;
 
     await queryDb('gappify_audit_logs', 'insert', {
       values: {
