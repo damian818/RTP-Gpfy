@@ -567,22 +567,108 @@ const INITIAL_TRACKER_DB = {
   notifications: [] as any[]
 };
 
-function loadTrackerDb() {
-  if (!fs.existsSync(TRACKER_DB_PATH)) {
-    fs.writeFileSync(TRACKER_DB_PATH, JSON.stringify(INITIAL_TRACKER_DB, null, 2), 'utf8');
-    return INITIAL_TRACKER_DB;
-  }
+let trackerDbInMemory: any = null;
+
+async function loadTrackerDbFromSupabase(): Promise<any> {
   try {
-    const content = fs.readFileSync(TRACKER_DB_PATH, 'utf8');
-    return JSON.parse(content);
-  } catch (e) {
-    console.error('Failed to parse tracker db, resetting to default');
-    return INITIAL_TRACKER_DB;
+    const url = process.env.VITE_SUPABASE_URL;
+    const key = process.env.VITE_SUPABASE_ANON_KEY;
+    if (url && key) {
+      const supabase = getSupabase();
+      if (supabase) {
+        const [res4, res5] = await Promise.all([
+          supabase.from('app_state').select('*').eq('id', 4).maybeSingle(),
+          supabase.from('app_state').select('*').eq('id', 5).maybeSingle()
+        ]);
+
+        const db = {
+          statuses: INITIAL_TRACKER_DB.statuses,
+          customers: INITIAL_TRACKER_DB.customers,
+          users: INITIAL_TRACKER_DB.users,
+          action_items: (res4.data && Array.isArray(res4.data.projects)) ? res4.data.projects : [...INITIAL_TRACKER_DB.action_items],
+          action_history: (res4.data && Array.isArray(res4.data.history)) ? res4.data.history : [],
+          comments: (res4.data && Array.isArray(res4.data.team)) ? res4.data.team : [],
+          notifications: (res5.data && Array.isArray(res5.data.projects)) ? res5.data.projects : [],
+          audit_logs: (res5.data && Array.isArray(res5.data.team)) ? res5.data.team : []
+        };
+        return db;
+      }
+    }
+  } catch (err) {
+    console.warn('Could not load tracker db from Supabase app_state:', err);
   }
+  return null;
 }
 
-function saveTrackerDb(data: any) {
-  fs.writeFileSync(TRACKER_DB_PATH, JSON.stringify(data, null, 2), 'utf8');
+async function saveTrackerDbToSupabase(db: any): Promise<boolean> {
+  try {
+    const url = process.env.VITE_SUPABASE_URL;
+    const key = process.env.VITE_SUPABASE_ANON_KEY;
+    if (url && key) {
+      const supabase = getSupabase();
+      if (supabase) {
+        await Promise.all([
+          supabase.from('app_state').upsert({
+            id: 4,
+            projects: db.action_items || [],
+            history: db.action_history || [],
+            team: db.comments || [],
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'id' }),
+          supabase.from('app_state').upsert({
+            id: 5,
+            projects: db.notifications || [],
+            team: db.audit_logs || [],
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'id' })
+        ]);
+        return true;
+      }
+    }
+  } catch (err) {
+    console.warn('Could not save tracker db to Supabase app_state:', err);
+  }
+  return false;
+}
+
+async function loadTrackerDb() {
+  if (trackerDbInMemory) {
+    return trackerDbInMemory;
+  }
+  
+  const supabaseDb = await loadTrackerDbFromSupabase();
+  if (supabaseDb) {
+    trackerDbInMemory = supabaseDb;
+    return trackerDbInMemory;
+  }
+
+  try {
+    if (fs.existsSync(TRACKER_DB_PATH)) {
+      const content = fs.readFileSync(TRACKER_DB_PATH, 'utf8');
+      trackerDbInMemory = JSON.parse(content);
+      return trackerDbInMemory;
+    }
+  } catch (e) {
+    console.warn('Failed to read tracker db from disk:', e);
+  }
+
+  trackerDbInMemory = JSON.parse(JSON.stringify(INITIAL_TRACKER_DB));
+  return trackerDbInMemory;
+}
+
+async function saveTrackerDb(data: any) {
+  trackerDbInMemory = data;
+
+  const savedToSupabase = await saveTrackerDbToSupabase(data);
+  if (savedToSupabase) {
+    return;
+  }
+
+  try {
+    fs.writeFileSync(TRACKER_DB_PATH, JSON.stringify(data, null, 2), 'utf8');
+  } catch (e) {
+    console.warn('Cannot write tracker db to disk (read-only filesystem), saved in-memory instead:', e);
+  }
 }
 
 // Helper functions to manage unified RTP state
@@ -899,147 +985,8 @@ async function queryDb(tableName: string, operation: 'select' | 'insert' | 'upda
     return { success: true, isSupabase: isSupabaseActive };
   }
 
-  // --- Real DB Execution for standard tables (gappify_action_items, gappify_comments, gappify_action_history, gappify_audit_logs, gappify_notifications) ---
-  try {
-    const supabase = getSupabase();
-    if (supabase) {
-      const query = supabase.from(tableName);
-      if (operation === 'select') {
-        let q = query.select(args.select || '*');
-        if (args.eq) {
-          for (const [key, val] of Object.entries(args.eq)) {
-            q = q.eq(key, val);
-          }
-        }
-        if (args.order) {
-          q = q.order(args.order.column, { ascending: args.order.ascending ?? true });
-        }
-        const { data, error } = await q;
-        if (!error && data) {
-          // Robust dual-engine merge: Include any locally cached fallback records that are missing from Supabase
-          try {
-            const db = loadTrackerDb() as any;
-            const localKey = tableName === 'gappify_action_items' ? 'action_items' : 
-                             tableName === 'gappify_action_history' ? 'action_history' : 
-                             tableName === 'gappify_comments' ? 'comments' : 
-                             tableName === 'gappify_notifications' ? 'notifications' : null;
-            if (localKey && db[localKey] && Array.isArray(db[localKey])) {
-              const merged = [...data];
-              db[localKey].forEach((localRow: any) => {
-                if (localRow && localRow.id && !merged.some((r: any) => r.id === localRow.id)) {
-                  if (args.eq) {
-                    const matches = Object.entries(args.eq).every(([k, v]) => String(localRow[k]) === String(v));
-                    if (!matches) return;
-                  }
-                  merged.push(localRow);
-                }
-              });
-              
-              if (args.order) {
-                const col = args.order.column;
-                const asc = args.order.ascending ?? true;
-                merged.sort((a, b) => {
-                  const valA = String(a[col] || '');
-                  const valB = String(b[col] || '');
-                  return asc ? valA.localeCompare(valB) : valB.localeCompare(valA);
-                });
-              }
-              return { data: merged, isSupabase: true };
-            }
-          } catch (e) {
-            // Ignore merge error, return raw supabase data
-          }
-          return { data, isSupabase: true };
-        }
-        if (error) {
-          console.warn(`Supabase DB query error for ${tableName}: ${error.message}. Degrading to file db.`);
-        }
-      } else if (operation === 'insert') {
-        const { data, error } = await query.insert(args.values).select();
-        // Also save to local fallback db to ensure local availability & offline safety
-        try {
-          const db = loadTrackerDb() as any;
-          const localKey = tableName === 'gappify_action_items' ? 'action_items' : 
-                           tableName === 'gappify_action_history' ? 'action_history' : 
-                           tableName === 'gappify_comments' ? 'comments' : 
-                           tableName === 'gappify_notifications' ? 'notifications' : null;
-          if (localKey && db[localKey]) {
-            if (!db[localKey].some((r: any) => r.id === args.values.id)) {
-              db[localKey].push(args.values);
-              saveTrackerDb(db);
-            }
-          }
-        } catch (e) {}
-
-        if (!error && data) return { data: data[0] || args.values, isSupabase: true };
-        if (error) {
-          console.warn(`Supabase DB insert error for ${tableName}: ${error.message}. Degrading to file db.`);
-        }
-      } else if (operation === 'update') {
-        let q = query.update(args.values);
-        if (args.eq) {
-          for (const [key, val] of Object.entries(args.eq)) {
-            q = q.eq(key, val);
-          }
-        }
-        const { data, error } = await q.select();
-        // Keep local fallback file db perfectly in sync with updates
-        try {
-          const db = loadTrackerDb() as any;
-          const localKey = tableName === 'gappify_action_items' ? 'action_items' : 
-                           tableName === 'gappify_action_history' ? 'action_history' : 
-                           tableName === 'gappify_comments' ? 'comments' : 
-                           tableName === 'gappify_notifications' ? 'notifications' : null;
-          if (localKey && db[localKey]) {
-            db[localKey] = db[localKey].map((row: any) => {
-              const matches = args.eq ? Object.entries(args.eq).every(([key, val]) => String(row[key]) === String(val)) : false;
-              if (matches) return { ...row, ...args.values };
-              return row;
-            });
-            saveTrackerDb(db);
-          }
-        } catch (e) {}
-
-        if (!error && data) return { data: data[0] || args.values, isSupabase: true };
-        if (error) {
-          console.warn(`Supabase DB update error for ${tableName}: ${error.message}. Degrading to file db.`);
-        }
-      } else if (operation === 'delete') {
-        let q = query.delete();
-        if (args.eq) {
-          for (const [key, val] of Object.entries(args.eq)) {
-            q = q.eq(key, val);
-          }
-        }
-        const { error } = await q;
-        // Keep local fallback file db perfectly in sync with deletions
-        try {
-          const db = loadTrackerDb() as any;
-          const localKey = tableName === 'gappify_action_items' ? 'action_items' : 
-                           tableName === 'gappify_action_history' ? 'action_history' : 
-                           tableName === 'gappify_comments' ? 'comments' : 
-                           tableName === 'gappify_notifications' ? 'notifications' : null;
-          if (localKey && db[localKey]) {
-            db[localKey] = db[localKey].filter((row: any) => {
-              const matches = args.eq ? Object.entries(args.eq).every(([key, val]) => String(row[key]) === String(val)) : false;
-              return !matches;
-            });
-            saveTrackerDb(db);
-          }
-        } catch (e) {}
-
-        if (!error) return { success: true, isSupabase: true };
-        if (error) {
-          console.warn(`Supabase DB delete error for ${tableName}: ${error.message}. Degrading to file db.`);
-        }
-      }
-    }
-  } catch (err: any) {
-    // Graceful degradation when Supabase is not configured or table missing
-  }
-
-  // File cache fallback
-  const db = loadTrackerDb() as any;
+  // --- Unified Firestore-like DB Execution via app_state / local fallback ---
+  const db = await loadTrackerDb();
   let localKey: string = tableName;
   if (tableName === 'gappify_statuses') localKey = 'statuses';
   else if (tableName === 'gappify_customers') localKey = 'customers';
@@ -1072,12 +1019,12 @@ async function queryDb(tableName: string, operation: 'select' | 'insert' | 'upda
         return asc ? valA.localeCompare(valB) : valB.localeCompare(valA);
       });
     }
-    return { data: list, isSupabase: false };
+    return { data: list, isSupabase: isSupabaseActive };
   } else if (operation === 'insert') {
     const newRecord = { ...args.values };
     db[localKey].push(newRecord);
-    saveTrackerDb(db);
-    return { data: newRecord, isSupabase: false };
+    await saveTrackerDb(db);
+    return { data: newRecord, isSupabase: isSupabaseActive };
   } else if (operation === 'update') {
     let updated = null;
     db[localKey] = db[localKey].map((row: any) => {
@@ -1088,18 +1035,18 @@ async function queryDb(tableName: string, operation: 'select' | 'insert' | 'upda
       }
       return row;
     });
-    saveTrackerDb(db);
-    return { data: updated || args.values, isSupabase: false };
+    await saveTrackerDb(db);
+    return { data: updated || args.values, isSupabase: isSupabaseActive };
   } else if (operation === 'delete') {
     db[localKey] = db[localKey].filter((row: any) => {
       const matches = args.eq ? Object.entries(args.eq).every(([key, val]) => String(row[key]) === String(val)) : false;
       return !matches;
     });
-    saveTrackerDb(db);
-    return { success: true, isSupabase: false };
+    await saveTrackerDb(db);
+    return { success: true, isSupabase: isSupabaseActive };
   }
 
-  return { success: false, isSupabase: false };
+  return { success: false, isSupabase: isSupabaseActive };
 }
 
 // Authentication & Tenant Role-Resolver Middleware
@@ -1398,7 +1345,7 @@ app.post('/api/gappify/bootstrap', gappifyAuthMiddleware, async (req: any, res) 
     }
 
     // Overwrite with initial clean seed data
-    saveTrackerDb(INITIAL_TRACKER_DB);
+    await saveTrackerDb(INITIAL_TRACKER_DB);
 
     const auditLogId = 'audit-' + Math.random().toString(36).substr(2, 9);
     await queryDb('gappify_audit_logs', 'insert', {
@@ -1439,7 +1386,7 @@ async function checkSupabaseActive(): Promise<boolean> {
       lastSupabaseCheckTime = now;
       return false;
     }
-    const { data, error } = await supabase.from('gappify_statuses').select('id').limit(1);
+    const { data, error } = await supabase.from('app_state').select('id').limit(1);
     cachedSupabaseActive = !error;
     lastSupabaseCheckTime = now;
     return cachedSupabaseActive;
