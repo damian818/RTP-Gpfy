@@ -2111,6 +2111,25 @@ const MCP_TOOLS = [
     }
   },
   {
+    name: "update_project",
+    description: "Update project details in the project roster (e.g. stage, risk level, market segment, Jira key, notes, completion status).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Project ID or name" },
+        stage: { type: "string", description: "Project implementation stage" },
+        risk: { type: "string", description: "Risk level: Low, Medium, High" },
+        marketSegment: { type: "string", description: "Market segment: Enterprise, Mid-Market" },
+        jiraKey: { type: "string", description: "Connected Jira key e.g. PROJ-101" },
+        isCompleted: { type: "boolean" },
+        isChurned: { type: "boolean" },
+        isOnHold: { type: "boolean" },
+        notes: { type: "string" }
+      },
+      required: ["id"]
+    }
+  },
+  {
     name: "list_users",
     description: "List all registered users and staff in the system.",
     inputSchema: { type: "object", properties: {} }
@@ -2246,8 +2265,40 @@ app.post('/api/mcp/call', async (req, res) => {
 
     switch (tool) {
       case 'list_projects': {
-        const cRes = await queryDb('gappify_customers', 'select');
-        result = cRes.data || [];
+        const projectsList = await getProjectsFromAppState();
+        result = projectsList;
+        break;
+      }
+      case 'update_project': {
+        const { id, ...updates } = args;
+        if (!id) {
+          return res.status(400).json({ error: 'Missing required parameter: id' });
+        }
+        const state = await getRtpAppState();
+        const projects = state.projects || [];
+        const index = projects.findIndex((p: any) => p.id === id || p.name?.toLowerCase() === id.toLowerCase());
+        if (index === -1) {
+          return res.status(404).json({ error: `Project not found with id or name: ${id}` });
+        }
+
+        const currentProj = projects[index];
+        const updatedProj = { ...currentProj, ...updates, updated_at: new Date().toISOString() };
+        projects[index] = updatedProj;
+
+        await saveRtpAppState({ ...state, projects });
+
+        await queryDb('gappify_audit_logs', 'insert', {
+          values: {
+            id: 'audit_' + Date.now(),
+            user_email: req.headers['x-user-email'] || 'agent@gappify.com',
+            user_name: req.headers['x-user-name'] || 'AI Agent',
+            action: 'UPDATE_PROJECT_VIA_MCP',
+            details: `Updated project ${updatedProj.name || id} via MCP tool`,
+            timestamp: new Date().toISOString()
+          }
+        });
+
+        result = updatedProj;
         break;
       }
       case 'get_actions': {

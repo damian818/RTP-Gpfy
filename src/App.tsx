@@ -20,6 +20,7 @@ import { supabase } from './lib/supabase';
 import { Login } from './components/Login';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { ActionTracker } from './components/ActionTracker';
+import { McpIntegrationTab } from './components/McpIntegrationTab';
 
 import { DrillDownList } from './components/DrillDownList';
 
@@ -103,7 +104,34 @@ export default function App() {
   const [authChecking, setAuthChecking] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'projects' | 'reports' | 'matrix' | 'team' | 'settings' | 'backups' | 'action_tracker'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'projects' | 'reports' | 'matrix' | 'team' | 'settings' | 'backups' | 'action_tracker' | 'mcp'>('dashboard');
+
+  const apiFetch = async (url: string, options: RequestInit = {}) => {
+    try {
+      const sessionData = await supabase.auth.getSession();
+      const token = sessionData.data.session?.access_token || '';
+      const email = user?.email || '';
+      const name = user?.user_metadata?.full_name || user?.user_metadata?.name || email.split('@')[0] || '';
+      
+      const headers: any = {
+        'Content-Type': 'application/json',
+        ...options.headers,
+        'x-user-email': email,
+        'x-user-name': name,
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+      };
+
+      const res = await fetch(url, { ...options, headers });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || errData.message || `API request failed with status ${res.status}`);
+      }
+      return res.json();
+    } catch (error: any) {
+      console.error('API fetch error:', error);
+      throw error;
+    }
+  };
   // States
   const [projects, setProjects] = useState<Project[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
@@ -714,6 +742,9 @@ export default function App() {
           <button title="Action Log Tracker" onClick={() => { setActiveTab('action_tracker'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'action_tracker' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
             <ClipboardList size={18} className="shrink-0" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">Action Tracker</span>}
           </button>
+          <button title="MCP & AI Agents" onClick={() => { setActiveTab('mcp'); setIsSidebarOpen(false); }} className={`w-full text-left px-2.5 py-2 rounded-xl font-semibold transition-colors flex items-center ${isDesktopSidebarCollapsed ? 'justify-center' : 'gap-3'} ${activeTab === 'mcp' ? 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+            <Cpu size={18} className="shrink-0 text-cyan-500" /> {!isDesktopSidebarCollapsed && <span className="whitespace-nowrap text-sm">MCP & AI Agents</span>}
+          </button>
         </div>
 
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-3">
@@ -1141,6 +1172,12 @@ export default function App() {
 
             {activeTab === 'action_tracker' && (
               <ActionTracker currentUser={user} />
+            )}
+
+            {activeTab === 'mcp' && (
+              <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 lg:p-6 shadow-sm">
+                <McpIntegrationTab apiFetch={apiFetch} />
+              </div>
             )}
 
             {activeTab === 'settings' && (

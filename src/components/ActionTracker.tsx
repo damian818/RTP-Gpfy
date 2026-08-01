@@ -30,7 +30,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { McpIntegrationTab } from './McpIntegrationTab';
+
 
 interface ActionTrackerProps {
   currentUser: any;
@@ -119,7 +119,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
   const [importing, setImporting] = useState<boolean>(false);
 
   // Simulated notifications tab
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'admin' | 'notifications' | 'mcp'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'admin' | 'notifications'>('dashboard');
 
   // API Client with bearer token & identity header injection
   const apiFetch = async (url: string, options: RequestInit = {}) => {
@@ -632,12 +632,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
         >
           Communication Logs ({notifications.length})
         </button>
-        <button 
-          onClick={() => setActiveTab('mcp')}
-          className={`pb-3 text-sm font-black uppercase tracking-widest border-b-2 transition-all cursor-pointer flex items-center gap-1.5 ${activeTab === 'mcp' ? 'border-cyan-500 text-cyan-600 dark:text-cyan-400' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
-        >
-          🤖 MCP & AI Agents
-        </button>
+
         {profile?.role === 'gappify_admin' && (
           <button 
             onClick={() => setActiveTab('admin')}
@@ -648,9 +643,7 @@ export function ActionTracker({ currentUser }: ActionTrackerProps) {
         )}
       </div>
 
-      {activeTab === 'mcp' && (
-        <McpIntegrationTab apiFetch={apiFetch} />
-      )}
+
 
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
