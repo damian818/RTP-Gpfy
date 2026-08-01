@@ -2040,4 +2040,264 @@ app.post('/api/gappify/bulk-import', gappifyAuthMiddleware, async (req: any, res
   }
 });
 
+// ==========================================
+// MCP (MODEL CONTEXT PROTOCOL) & AGENT API
+// ==========================================
+
+const MCP_TOOLS = [
+  {
+    name: "list_projects",
+    description: "List all customer projects and tenants available in the system.",
+    inputSchema: { type: "object", properties: {} }
+  },
+  {
+    name: "get_actions",
+    description: "List action items with optional filtering by customer_id or status.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        customer_id: { type: "string", description: "Filter by customer/tenant ID (optional)" },
+        status: { type: "string", description: "Filter by status: not_started, in_progress, blocked, completed, on_hold (optional)" }
+      }
+    }
+  },
+  {
+    name: "create_action",
+    description: "Create a new onboarding action item for a customer project.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        customer_id: { type: "string", description: "Customer/tenant ID" },
+        title: { type: "string", description: "Action title" },
+        description: { type: "string", description: "Detailed description" },
+        status: { type: "string", description: "Status: not_started, in_progress, blocked, completed, on_hold" },
+        priority: { type: "string", description: "Priority: Low, Medium, High, Critical" },
+        owner_name: { type: "string", description: "Assignee name" },
+        owner_email: { type: "string", description: "Assignee email" },
+        deadline: { type: "string", description: "Deadline date YYYY-MM-DD" },
+        jira_link: { type: "string", description: "Jira ticket link or key (optional)" }
+      },
+      required: ["customer_id", "title", "owner_email"]
+    }
+  },
+  {
+    name: "update_action",
+    description: "Update an existing action item status, priority, title, owner, or deadline.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Action ID e.g. GAP-101" },
+        title: { type: "string" },
+        description: { type: "string" },
+        status: { type: "string" },
+        priority: { type: "string" },
+        owner_name: { type: "string" },
+        owner_email: { type: "string" },
+        deadline: { type: "string" },
+        jira_link: { type: "string" }
+      },
+      required: ["id"]
+    }
+  },
+  {
+    name: "delete_action",
+    description: "Delete an action item by ID.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Action ID e.g. GAP-101" }
+      },
+      required: ["id"]
+    }
+  },
+  {
+    name: "list_users",
+    description: "List all registered users and staff in the system.",
+    inputSchema: { type: "object", properties: {} }
+  },
+  {
+    name: "get_audit_logs",
+    description: "Retrieve recent system audit logs.",
+    inputSchema: { type: "object", properties: {} }
+  }
+];
+
+app.get('/api/mcp/tools', async (req, res) => {
+  res.json({
+    protocol: 'model-context-protocol',
+    version: '1.0.0',
+    server_name: 'gappify-project-tracker-mcp',
+    tools: MCP_TOOLS
+  });
+});
+
+app.get('/api/mcp/manifest', async (req, res) => {
+  const protocol = req.protocol;
+  const host = req.get('host');
+  const baseUrl = `${protocol}://${host}`;
+  res.json({
+    mcpServers: {
+      "gappify-tracker": {
+        transport: "sse",
+        url: `${baseUrl}/api/mcp/sse`,
+        toolsEndpoint: `${baseUrl}/api/mcp/call`
+      }
+    },
+    claudeDesktopConfig: {
+      "mcpServers": {
+        "gappify-project-tracker": {
+          "command": "npx",
+          "args": ["-y", "@modelcontextprotocol/server-everything"],
+          "env": {
+            "API_BASE_URL": baseUrl
+          }
+        }
+      }
+    },
+    apiEndpoints: {
+      tools: `${baseUrl}/api/mcp/tools`,
+      call: `${baseUrl}/api/mcp/call`
+    }
+  });
+});
+
+app.post('/api/mcp/call', async (req, res) => {
+  try {
+    const { tool, arguments: args = {} } = req.body;
+    if (!tool) {
+      return res.status(400).json({ error: 'Missing tool name in request body.' });
+    }
+
+    let result: any = null;
+
+    switch (tool) {
+      case 'list_projects': {
+        const cRes = await queryDb('gappify_customers', 'select');
+        result = cRes.data || [];
+        break;
+      }
+      case 'get_actions': {
+        const aRes = await queryDb('gappify_action_items', 'select');
+        let actions = aRes.data || [];
+        if (args.customer_id) {
+          actions = actions.filter((a: any) => a.customer_id === args.customer_id);
+        }
+        if (args.status) {
+          actions = actions.filter((a: any) => a.status === args.status);
+        }
+        result = actions;
+        break;
+      }
+      case 'create_action': {
+        const { customer_id, title, description = '', status = 'not_started', priority = 'Medium', owner_name = 'Agent User', owner_email, deadline = new Date().toISOString().split('T')[0], jira_link = null } = args;
+        if (!customer_id || !title || !owner_email) {
+          return res.status(400).json({ error: 'Missing required parameters: customer_id, title, owner_email' });
+        }
+
+        let nextNum = 105;
+        const currentRes = await queryDb('gappify_action_items', 'select');
+        const currentActions = currentRes.data || [];
+        currentActions.forEach((item: any) => {
+          const m = String(item.id).match(/^GAP-(\d+)$/i);
+          if (m) {
+            const num = parseInt(m[1]);
+            if (num >= nextNum) nextNum = num + 1;
+          }
+        });
+        const finalId = `GAP-${nextNum}`;
+
+        const newRecord = {
+          id: finalId,
+          customer_id,
+          title,
+          description,
+          status,
+          priority,
+          owner_name,
+          owner_email,
+          deadline,
+          jira_link,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+
+        await queryDb('gappify_action_items', 'insert', { values: newRecord });
+        
+        const mockReqUser = { email: owner_email, name: owner_name, role: 'gappify_admin' };
+        await logStateChangesAndNotify(finalId, null, newRecord, mockReqUser);
+
+        result = { success: true, action: newRecord };
+        break;
+      }
+      case 'update_action': {
+        const { id, ...updates } = args;
+        if (!id) {
+          return res.status(400).json({ error: 'Missing action id for update.' });
+        }
+        const currentRes = await queryDb('gappify_action_items', 'select');
+        const actions = currentRes.data || [];
+        const existing = actions.find((a: any) => String(a.id).toUpperCase() === String(id).toUpperCase());
+        if (!existing) {
+          return res.status(404).json({ error: `Action item ${id} not found.` });
+        }
+
+        updates.updated_at = new Date().toISOString();
+        await queryDb('gappify_action_items', 'update', { eq: { id: existing.id }, values: updates });
+        
+        const mockReqUser = { email: 'mcp-agent@gappify.com', name: 'MCP Agent', role: 'gappify_admin' };
+        await logStateChangesAndNotify(existing.id, existing, updates, mockReqUser);
+
+        result = { success: true, updated_id: existing.id, changes: updates };
+        break;
+      }
+      case 'delete_action': {
+        const { id } = args;
+        if (!id) {
+          return res.status(400).json({ error: 'Missing action id for deletion.' });
+        }
+        await queryDb('gappify_action_items', 'delete', { eq: { id } });
+        result = { success: true, deleted_id: id };
+        break;
+      }
+      case 'list_users': {
+        const uRes = await queryDb('gappify_users', 'select');
+        result = uRes.data || [];
+        break;
+      }
+      case 'get_audit_logs': {
+        const auditRes = await queryDb('gappify_audit_logs', 'select');
+        result = auditRes.data || [];
+        break;
+      }
+      default:
+        return res.status(400).json({ error: `Unknown MCP tool: ${tool}` });
+    }
+
+    res.json({
+      success: true,
+      tool,
+      result
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'MCP Tool execution error', message: err.message });
+  }
+});
+
+app.get('/api/mcp/sse', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  res.write(`data: ${JSON.stringify({ type: 'connected', message: 'MCP SSE stream active for Gappify Project Tracker Agent' })}\n\n`);
+
+  const interval = setInterval(() => {
+    res.write(`data: ${JSON.stringify({ type: 'ping', timestamp: new Date().toISOString() })}\n\n`);
+  }, 15000);
+
+  req.on('close', () => {
+    clearInterval(interval);
+  });
+});
+
 export default app;
