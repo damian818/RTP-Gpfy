@@ -2131,6 +2131,80 @@ app.get('/api/mcp/tools', async (req, res) => {
   });
 });
 
+app.get('/api/mcp/keys', async (req, res) => {
+  try {
+    const kRes = await queryDb('gappify_app_state', 'select', { eq: { id: 4 } });
+    const keys = kRes.data?.[0]?.projects || [];
+    res.json({ success: true, keys });
+  } catch (err: any) {
+    res.json({ success: true, keys: [] });
+  }
+});
+
+app.post('/api/mcp/keys', async (req, res) => {
+  try {
+    const { name = 'Agent Key' } = req.body || {};
+    const randomHex = Math.random().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 10);
+    const apiKey = `gap_live_${randomHex}`;
+    const newKeyRecord = {
+      id: 'key_' + Date.now(),
+      name,
+      apiKey,
+      created_at: new Date().toISOString(),
+      last_used: 'Never'
+    };
+
+    const kRes = await queryDb('gappify_app_state', 'select', { eq: { id: 4 } });
+    const existingKeys = kRes.data?.[0]?.projects || [];
+    const updatedKeys = [newKeyRecord, ...existingKeys];
+
+    if (kRes.data && kRes.data.length > 0) {
+      await queryDb('gappify_app_state', 'update', {
+        eq: { id: 4 },
+        values: {
+          projects: updatedKeys,
+          updated_at: new Date().toISOString()
+        }
+      });
+    } else {
+      await queryDb('gappify_app_state', 'insert', {
+        values: {
+          id: 4,
+          projects: updatedKeys,
+          updated_at: new Date().toISOString()
+        }
+      });
+    }
+
+    res.json({ success: true, key: newKeyRecord });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/mcp/keys', async (req, res) => {
+  try {
+    const { id } = req.body || {};
+    const kRes = await queryDb('gappify_app_state', 'select', { eq: { id: 4 } });
+    const existingKeys = kRes.data?.[0]?.projects || [];
+    const updatedKeys = existingKeys.filter((k: any) => k.id !== id);
+
+    if (kRes.data && kRes.data.length > 0) {
+      await queryDb('gappify_app_state', 'update', {
+        eq: { id: 4 },
+        values: {
+          projects: updatedKeys,
+          updated_at: new Date().toISOString()
+        }
+      });
+    }
+
+    res.json({ success: true, deleted_id: id });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/mcp/manifest', async (req, res) => {
   const protocol = req.protocol;
   const host = req.get('host');

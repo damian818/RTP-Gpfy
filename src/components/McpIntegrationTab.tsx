@@ -8,8 +8,12 @@ interface McpIntegrationTabProps {
 export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
   const [tools, setTools] = useState<any[]>([]);
   const [manifest, setManifest] = useState<any>(null);
+  const [keys, setKeys] = useState<any[]>([]);
+  const [newKeyName, setNewKeyName] = useState('Claude Desktop Key');
+  const [generatingKey, setGeneratingKey] = useState(false);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
 
   // Playground state
   const [selectedTool, setSelectedTool] = useState<string>('list_projects');
@@ -28,11 +32,51 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
       setTools(toolsRes.tools || []);
       const manifestRes = await apiFetch('/api/mcp/manifest');
       setManifest(manifestRes);
+      const keysRes = await apiFetch('/api/mcp/keys');
+      setKeys(keysRes.keys || []);
     } catch (err: any) {
       console.error('Failed to load MCP manifest:', err);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleGenerateKey = async () => {
+    setGeneratingKey(true);
+    try {
+      const res = await apiFetch('/api/mcp/keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newKeyName })
+      });
+      if (res.success && res.key) {
+        setKeys(prev => [res.key, ...prev]);
+        setNewKeyName('Claude Desktop Key');
+      }
+    } catch (err: any) {
+      console.error('Failed to generate API key:', err);
+    } finally {
+      setGeneratingKey(false);
+    }
+  };
+
+  const handleDeleteKey = async (id: string) => {
+    try {
+      await apiFetch('/api/mcp/keys', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      setKeys(prev => prev.filter(k => k.id !== id));
+    } catch (err: any) {
+      console.error('Failed to delete key:', err);
+    }
+  };
+
+  const handleCopyKey = (apiKey: string, id: string) => {
+    navigator.clipboard.writeText(apiKey);
+    setCopiedKeyId(id);
+    setTimeout(() => setCopiedKeyId(null), 2000);
   };
 
   const handleCopyConfig = () => {
@@ -149,6 +193,76 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
             <span className="bg-slate-800 px-2 py-0.5 rounded text-[11px]">/api/mcp/sse</span>
           </div>
         </div>
+      </div>
+
+      {/* API Key Generation & Authentication Section */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm space-y-4">
+        <div>
+          <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Shield size={18} className="text-emerald-500" /> API Keys & Agent Authentication
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Generate secure Bearer tokens (<code className="font-mono text-cyan-600 dark:text-cyan-400">gap_live_...</code>) to authenticate autonomous AI agents and Claude Desktop requests against your MCP endpoints.
+          </p>
+        </div>
+
+        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center">
+          <input
+            type="text"
+            value={newKeyName}
+            onChange={e => setNewKeyName(e.target.value)}
+            placeholder="Key Name (e.g. Claude Desktop, Cursor Agent)"
+            className="flex-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-xs font-bold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+          <button
+            onClick={handleGenerateKey}
+            disabled={generatingKey || !newKeyName.trim()}
+            className="bg-emerald-600 hover:bg-emerald-500 text-white font-black px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            {generatingKey ? <RefreshCw className="animate-spin" size={14} /> : <Shield size={14} />}
+            {generatingKey ? 'Generating...' : 'Generate New API Key'}
+          </button>
+        </div>
+
+        {keys.length > 0 ? (
+          <div className="space-y-3 pt-2">
+            <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Active API Keys ({keys.length})</p>
+            <div className="space-y-2">
+              {keys.map((k: any) => (
+                <div key={k.id} className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 p-4 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-xs text-slate-900 dark:text-white">{k.name}</span>
+                      <span className="text-[10px] bg-slate-200 dark:bg-slate-700 px-2 py-0.5 rounded text-slate-600 dark:text-slate-300 font-mono">Created: {k.created_at?.substring(0, 10)}</span>
+                    </div>
+                    <div className="font-mono text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 rounded border border-emerald-200 dark:border-emerald-800/40 select-all">
+                      {k.apiKey}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+                    <button
+                      onClick={() => handleCopyKey(k.apiKey, k.id)}
+                      className="bg-cyan-500 hover:bg-cyan-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      {copiedKeyId === k.id ? <Check size={14} /> : <Copy size={14} />}
+                      {copiedKeyId === k.id ? 'Copied' : 'Copy Key'}
+                    </button>
+                    <button
+                      onClick={() => handleDeleteKey(k.id)}
+                      className="bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                    >
+                      Revoke
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-xl text-center text-xs text-slate-500">
+            No API keys generated yet. Click <strong>Generate New API Key</strong> above to create your first authentication token.
+          </div>
+        )}
       </div>
 
       {/* Claude Desktop / Cursor Config Section */}
