@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Terminal, Copy, Check, Play, RefreshCw, Cpu, Server, Code, Shield } from 'lucide-react';
+import { Terminal, Copy, Check, Play, RefreshCw, Cpu, Server, Code, Shield, Layers, Sparkles, CheckCircle2, ArrowRight, FolderGit2 } from 'lucide-react';
 
 interface McpIntegrationTabProps {
   apiFetch: (url: string, options?: RequestInit) => Promise<any>;
+  projects?: any[];
+  onProjectsUpdated?: () => void;
 }
 
-export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
+export function McpIntegrationTab({ apiFetch, projects = [], onProjectsUpdated }: McpIntegrationTabProps) {
   const [tools, setTools] = useState<any[]>([]);
   const [manifest, setManifest] = useState<any>(null);
   const [keys, setKeys] = useState<any[]>([]);
@@ -15,15 +17,29 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
   const [copied, setCopied] = useState(false);
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
 
+  // Live projects list in MCP tab
+  const [liveProjects, setLiveProjects] = useState<any[]>(projects || []);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [lastUpdateNotice, setLastUpdateNotice] = useState<string | null>(null);
+
   // Playground state
-  const [selectedTool, setSelectedTool] = useState<string>('list_projects');
+  const [selectedTool, setSelectedTool] = useState<string>('batch_update_projects');
   const [toolArgs, setToolArgs] = useState<string>('{}');
-  const [toolResult, setToolResult] = useState<string>('// Select a tool and execute to test agent integration');
+  const [toolResult, setToolResult] = useState<string>('// Select a tool or preset below, then click "Execute Tool Call" to test live updates.');
   const [executing, setExecuting] = useState(false);
 
   useEffect(() => {
     loadMcpData();
   }, []);
+
+  useEffect(() => {
+    if (projects && projects.length > 0) {
+      setLiveProjects(projects);
+      if (!selectedProjectId && projects[0]) {
+        setSelectedProjectId(projects[0].id);
+      }
+    }
+  }, [projects]);
 
   const loadMcpData = async () => {
     setLoading(true);
@@ -34,6 +50,20 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
       setManifest(manifestRes);
       const keysRes = await apiFetch('/api/mcp/keys');
       setKeys(keysRes.keys || []);
+
+      // Fetch projects via MCP tool call to verify live connectivity
+      const projRes = await apiFetch('/api/mcp/call', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: 'list_projects', arguments: {} })
+      });
+      if (Array.isArray(projRes)) {
+        setLiveProjects(projRes);
+        if (projRes.length > 0 && !selectedProjectId) {
+          setSelectedProjectId(projRes[0].id);
+          applyBatchUpdatePreset(projRes);
+        }
+      }
     } catch (err: any) {
       console.error('Failed to load MCP manifest:', err);
     } finally {
@@ -89,13 +119,14 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
 
   const handleRunTool = async () => {
     setExecuting(true);
-    setToolResult('Executing tool call...');
+    setToolResult('Executing tool call against live database...');
+    setLastUpdateNotice(null);
     try {
       let parsedArgs = {};
       try {
         parsedArgs = JSON.parse(toolArgs || '{}');
       } catch (e) {
-        throw new Error('Invalid JSON format in tool arguments.');
+        throw new Error('Invalid JSON format in tool arguments. Please verify syntax.');
       }
 
       const res = await apiFetch('/api/mcp/call', {
@@ -108,6 +139,27 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
       });
 
       setToolResult(JSON.stringify(res, null, 2));
+
+      // If the tool updated projects, trigger live app refresh & local reload
+      if (selectedTool === 'update_project' || selectedTool === 'batch_update_projects') {
+        const updatedCount = res.updated_count || (res.project ? 1 : 0);
+        setLastUpdateNotice(`Successfully updated ${updatedCount} project(s) in the database! Changes are live across all dashboards.`);
+        
+        // Trigger parent state update
+        if (onProjectsUpdated) {
+          onProjectsUpdated();
+        }
+
+        // Refresh local project list
+        const refreshRes = await apiFetch('/api/mcp/call', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tool: 'list_projects', arguments: {} })
+        });
+        if (Array.isArray(refreshRes)) {
+          setLiveProjects(refreshRes);
+        }
+      }
     } catch (err: any) {
       setToolResult(JSON.stringify({ error: err.message }, null, 2));
     } finally {
@@ -115,10 +167,80 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
     }
   };
 
-  // Prepopulate sample arguments when tool changes
+  // Helper presets with real live data
+  const applyBatchUpdatePreset = (projs = liveProjects) => {
+    setSelectedTool('batch_update_projects');
+    const p1 = projs[0] || { id: 'p1', name: 'Project Alpha' };
+    const p2 = projs[1] || { id: 'p2', name: 'Project Beta' };
+    const p3 = projs[2] || { id: 'p3', name: 'Project Gamma' };
+
+    const sample = {
+      projects: [
+        {
+          id: p1.id,
+          stage: 'Development',
+          riskLevel: 'Low',
+          notes: 'Updated via Batch MCP Agent: sprint development on schedule.'
+        },
+        {
+          id: p2.id,
+          stage: 'UAT',
+          riskLevel: 'Medium',
+          notes: 'Updated via Batch MCP Agent: user acceptance testing started.'
+        },
+        ...(projs.length > 2 ? [{
+          id: p3.id,
+          stage: 'Design',
+          riskLevel: 'Low',
+          notes: 'Updated via Batch MCP Agent: architecture approved.'
+        }] : [])
+      ]
+    };
+    setToolArgs(JSON.stringify(sample, null, 2));
+  };
+
+  const applySingleUpdatePreset = (targetProjId?: string) => {
+    setSelectedTool('update_project');
+    const idToUse = targetProjId || selectedProjectId || (liveProjects[0]?.id) || 'p1';
+    const target = liveProjects.find(p => p.id === idToUse) || liveProjects[0] || { id: idToUse, name: 'Target Project', stage: 'Design' };
+
+    const sample = {
+      id: target.id,
+      stage: 'Go-Live',
+      riskLevel: 'Low',
+      notes: `Direct update for "${target.name}": deployment checklist complete.`,
+      isCompleted: false
+    };
+    setToolArgs(JSON.stringify(sample, null, 2));
+  };
+
+  const applyFilterBatchPreset = () => {
+    setSelectedTool('batch_update_projects');
+    const sample = {
+      filter: {
+        stage: 'Design'
+      },
+      updates: {
+        riskLevel: 'Medium',
+        notes: 'Bulk status update: Design phase review conducted by agent.'
+      }
+    };
+    setToolArgs(JSON.stringify(sample, null, 2));
+  };
+
+  // Prepopulate sample arguments when tool dropdown changes
   const handleSelectTool = (toolName: string) => {
     setSelectedTool(toolName);
     switch (toolName) {
+      case 'batch_update_projects':
+        applyBatchUpdatePreset();
+        break;
+      case 'update_project':
+        applySingleUpdatePreset();
+        break;
+      case 'list_projects':
+        setToolArgs(JSON.stringify({}, null, 2));
+        break;
       case 'get_actions':
         setToolArgs(JSON.stringify({ customer_id: 'customer-acme', status: '' }, null, 2));
         break;
@@ -145,6 +267,9 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
       case 'delete_action':
         setToolArgs(JSON.stringify({ id: 'GAP-105' }, null, 2));
         break;
+      case 'get_audit_logs':
+        setToolArgs(JSON.stringify({}, null, 2));
+        break;
       default:
         setToolArgs(JSON.stringify({}, null, 2));
         break;
@@ -155,7 +280,7 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-500 gap-2">
         <RefreshCw className="animate-spin text-cyan-500" size={20} />
-        <span className="text-sm font-bold uppercase tracking-wider">Loading MCP Server Manifest...</span>
+        <span className="text-sm font-bold uppercase tracking-wider">Loading MCP Server Manifest & Project Context...</span>
       </div>
     );
   }
@@ -170,12 +295,12 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
               <Cpu size={12} /> Model Context Protocol (MCP) Server Active
             </span>
             <span className="px-3 py-1 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full text-[10px] font-black uppercase tracking-widest flex items-center gap-1">
-              <Server size={12} /> REST & SSE Ready
+              <Server size={12} /> Bulk Updates & Live Sync Ready
             </span>
           </div>
           <h2 className="text-2xl font-black tracking-tight">AI Agent Integration & MCP Gateway</h2>
           <p className="text-sm text-slate-300 leading-relaxed">
-            Connect Claude Desktop, Cursor, or autonomous AI agents directly to your Gappify projects, action items, and audit logs. Agents can query project statuses, create action tasks, and log updates in real time.
+            Connect Claude Desktop, Cursor, or autonomous AI agents directly to your Gappify projects. Agents can batch-update multiple project stages at once, adjust risk levels, manage action items, and trigger audit logging.
           </p>
         </div>
         <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-700 w-full md:w-auto text-xs space-y-2">
@@ -296,7 +421,7 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
           <Code size={18} className="text-indigo-500" /> Registered MCP Tools ({tools.length})
         </h3>
         <p className="text-xs text-slate-500">
-          The following tools are exposed by this server for LLM agent reasoning and execution:
+          The following tools are exposed by this server for LLM agent reasoning and bulk project updates:
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -327,16 +452,104 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
         </div>
       </div>
 
-      {/* Interactive Agent MCP Playground */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm space-y-4">
-        <div>
-          <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Play size={18} className="text-emerald-500" /> MCP Tool Playground (Interactive Testing)
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Test any MCP tool call payload directly against the server API without needing an external agent.
-          </p>
+      {/* Interactive Agent MCP Playground with Real Project Updates */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm space-y-5">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+          <div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Play size={18} className="text-emerald-500" /> Interactive MCP Playground & Bulk Project Updater
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Execute live tool calls against your project database. All modifications update the project roster, dashboard metrics, and audit logs immediately.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-500 flex items-center gap-1.5">
+              <FolderGit2 size={14} className="text-cyan-500" /> {liveProjects.length} Current Projects Loaded
+            </span>
+          </div>
         </div>
+
+        {/* Quick 1-Click Action Presets */}
+        <div className="space-y-2">
+          <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest">
+            Quick 1-Click Action Presets
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => applyBatchUpdatePreset()}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${selectedTool === 'batch_update_projects' && toolArgs.includes('projects') ? 'bg-cyan-500 text-white border-cyan-600 shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200'}`}
+            >
+              <Layers size={13} /> Batch Update Multiple Projects
+            </button>
+
+            <button
+              onClick={() => applyFilterBatchPreset()}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200"
+            >
+              <Sparkles size={13} /> Batch Update by Filter (Design Stage)
+            </button>
+
+            <button
+              onClick={() => applySingleUpdatePreset()}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${selectedTool === 'update_project' ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200'}`}
+            >
+              <ArrowRight size={13} /> Update Single Project
+            </button>
+
+            <button
+              onClick={() => handleSelectTool('list_projects')}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200"
+            >
+              <FolderGit2 size={13} /> List All Projects
+            </button>
+
+            <button
+              onClick={() => handleSelectTool('create_action')}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200"
+            >
+              <CheckCircle2 size={13} /> Create Action Item
+            </button>
+          </div>
+        </div>
+
+        {/* Live Project Target Quick-Picker */}
+        {liveProjects.length > 0 && (
+          <div className="bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 p-3.5 rounded-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-slate-700 dark:text-slate-300">Live Project Quick Selector:</span>
+              <select
+                value={selectedProjectId}
+                onChange={e => {
+                  setSelectedProjectId(e.target.value);
+                  applySingleUpdatePreset(e.target.value);
+                }}
+                className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-bold text-slate-800 dark:text-white"
+              >
+                {liveProjects.map(p => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.id}) — Stage: {p.stage} | Risk: {p.riskLevel || 'Low'}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              onClick={() => applySingleUpdatePreset(selectedProjectId)}
+              className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1 cursor-pointer transition-all"
+            >
+              Load into Arguments
+            </button>
+          </div>
+        )}
+
+        {/* Success Alert Banner if tool updated database */}
+        {lastUpdateNotice && (
+          <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 p-3.5 rounded-xl flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-300">
+            <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
+            <span className="font-bold">{lastUpdateNotice}</span>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="space-y-4">
@@ -356,11 +569,16 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                Tool Arguments (JSON)
-              </label>
+              <div className="flex justify-between items-center mb-1.5">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                  Tool Arguments (JSON Payload)
+                </label>
+                <span className="text-[10px] text-cyan-600 dark:text-cyan-400 font-mono">
+                  {selectedTool === 'batch_update_projects' ? 'Batch / Bulk Mode' : selectedTool}
+                </span>
+              </div>
               <textarea
-                rows={7}
+                rows={11}
                 value={toolArgs}
                 onChange={e => setToolArgs(e.target.value)}
                 className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 font-mono text-xs text-slate-800 dark:text-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-500"
@@ -370,18 +588,28 @@ export function McpIntegrationTab({ apiFetch }: McpIntegrationTabProps) {
             <button
               onClick={handleRunTool}
               disabled={executing}
-              className="w-full bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black py-2.5 rounded-xl text-xs uppercase tracking-widest shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full bg-gradient-to-r from-cyan-600 via-blue-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white font-black py-3 rounded-xl text-xs uppercase tracking-widest shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
-              {executing ? <RefreshCw className="animate-spin" size={14} /> : <Play size={14} />}
-              {executing ? 'Executing Tool...' : 'Execute Tool Call'}
+              {executing ? <RefreshCw className="animate-spin" size={15} /> : <Play size={15} />}
+              {executing ? 'Updating Database & Executing Tool...' : 'Execute Tool Call (Live Database)'}
             </button>
           </div>
 
           <div className="space-y-2 flex flex-col">
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-              Tool Execution Result (JSON)
-            </label>
-            <div className="flex-1 bg-slate-950 rounded-xl p-4 border border-slate-800 font-mono text-xs text-emerald-400 overflow-y-auto max-h-80">
+            <div className="flex justify-between items-center">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                Execution Result (Response JSON)
+              </label>
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(toolResult);
+                }}
+                className="text-[10px] font-bold text-slate-400 hover:text-cyan-500 flex items-center gap-1 cursor-pointer"
+              >
+                <Copy size={11} /> Copy Result
+              </button>
+            </div>
+            <div className="flex-1 bg-slate-950 rounded-xl p-4 border border-slate-800 font-mono text-xs text-emerald-400 overflow-y-auto max-h-[380px] min-h-[260px]">
               <pre>{toolResult}</pre>
             </div>
           </div>

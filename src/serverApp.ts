@@ -2112,21 +2112,73 @@ const MCP_TOOLS = [
   },
   {
     name: "update_project",
-    description: "Update project details in the project roster (e.g. stage, risk level, market segment, Jira key, notes, completion status).",
+    description: "Update project details in the project roster (e.g. stage, risk level, market segment, Jira key, assigned PM/FA, notes/currentSituation, completion status).",
     inputSchema: {
       type: "object",
       properties: {
-        id: { type: "string", description: "Project ID or name" },
-        stage: { type: "string", description: "Project implementation stage" },
-        risk: { type: "string", description: "Risk level: Low, Medium, High" },
-        marketSegment: { type: "string", description: "Market segment: Enterprise, Mid-Market" },
+        id: { type: "string", description: "Project ID, project name, or Jira key" },
+        stage: { type: "string", description: "Project implementation stage e.g. Initial, Discovery, Design, Development, UAT, Go-Live, On Hold, Done, Churned" },
+        riskLevel: { type: "string", description: "Risk level: Low, Medium, High, N/A" },
+        risk: { type: "string", description: "Alias for riskLevel" },
+        clientSize: { type: "string", description: "Market size: Enterprise, Mid-Market" },
+        marketSegment: { type: "string", description: "Alias for clientSize" },
         jiraKey: { type: "string", description: "Connected Jira key e.g. PROJ-101" },
-        isCompleted: { type: "boolean" },
-        isChurned: { type: "boolean" },
-        isOnHold: { type: "boolean" },
-        notes: { type: "string" }
+        pmId: { type: "string", description: "Assigned PM member ID or name" },
+        pmName: { type: "string", description: "Assigned PM member name" },
+        faId: { type: "string", description: "Assigned FA member ID or name" },
+        faName: { type: "string", description: "Assigned FA member name" },
+        integrationType: { type: "string", description: "Integration type: GPFY Integration, Customer Integration, Mixed Integration" },
+        currentSituation: { type: "string", description: "Current situation or project notes" },
+        notes: { type: "string", description: "Alias for currentSituation" },
+        stageStartDate: { type: "string", description: "ISO timestamp for when stage started" },
+        projectStartDate: { type: "string", description: "ISO timestamp for project start date" },
+        isCompleted: { type: "boolean", description: "Set project completion status" },
+        isChurned: { type: "boolean", description: "Set project churn status" },
+        isOnHold: { type: "boolean", description: "Set project on-hold status" }
       },
       required: ["id"]
+    }
+  },
+  {
+    name: "batch_update_projects",
+    description: "Update multiple projects in the project roster at once. Accepts an array of project updates (by id/name/jiraKey) or a criteria-based filter with updates.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projects: {
+          type: "array",
+          description: "List of project updates to apply. Each item requires 'id' (or 'name' / 'jiraKey') and the fields to change.",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", description: "Project ID, name, or Jira key" },
+              stage: { type: "string", description: "Implementation stage" },
+              riskLevel: { type: "string", description: "Risk level: Low, Medium, High, N/A" },
+              risk: { type: "string", description: "Alias for riskLevel" },
+              clientSize: { type: "string", description: "Market size: Enterprise, Mid-Market" },
+              marketSegment: { type: "string", description: "Alias for clientSize" },
+              jiraKey: { type: "string", description: "Jira ticket key" },
+              pmId: { type: "string", description: "Assigned PM ID or name" },
+              faId: { type: "string", description: "Assigned FA ID or name" },
+              integrationType: { type: "string", description: "Integration type" },
+              currentSituation: { type: "string", description: "Current situation notes" },
+              notes: { type: "string", description: "Alias for currentSituation" },
+              isCompleted: { type: "boolean" },
+              isChurned: { type: "boolean" },
+              isOnHold: { type: "boolean" }
+            },
+            required: ["id"]
+          }
+        },
+        filter: {
+          type: "object",
+          description: "Optional filter to match multiple projects (e.g. { stage: 'Design' } or { clientSize: 'Mid-Market' })"
+        },
+        updates: {
+          type: "object",
+          description: "Bulk updates to apply to all projects matching the filter"
+        }
+      }
     }
   },
   {
@@ -2270,19 +2322,72 @@ app.post('/api/mcp/call', async (req, res) => {
         break;
       }
       case 'update_project': {
-        const { id, ...updates } = args;
+        const { id, ...rawUpdates } = args;
         if (!id) {
-          return res.status(400).json({ error: 'Missing required parameter: id' });
+          return res.status(400).json({ error: 'Missing required parameter: id (project ID, name, or Jira key)' });
         }
         const state = await getRtpAppState();
         const projects = state.projects || [];
-        const index = projects.findIndex((p: any) => p.id === id || p.name?.toLowerCase() === id.toLowerCase());
+        const team = state.team || [];
+        const query = String(id).trim().toLowerCase();
+        const index = projects.findIndex((p: any) => 
+          p.id?.toLowerCase() === query || 
+          p.name?.toLowerCase() === query || 
+          (p.jiraKey && p.jiraKey.toLowerCase() === query)
+        );
+
         if (index === -1) {
-          return res.status(404).json({ error: `Project not found with id or name: ${id}` });
+          return res.status(404).json({ error: `Project not found with identifier: "${id}". Use list_projects to see valid project IDs and names.` });
         }
 
         const currentProj = projects[index];
-        const updatedProj = { ...currentProj, ...updates, updated_at: new Date().toISOString() };
+        const updates: any = { ...rawUpdates };
+
+        // Normalize aliases
+        if (updates.risk && !updates.riskLevel) updates.riskLevel = updates.risk;
+        if (updates.marketSegment && !updates.clientSize) updates.clientSize = updates.marketSegment;
+        if (updates.notes && !updates.currentSituation) updates.currentSituation = updates.notes;
+
+        // Resolve PM if name given
+        if (updates.pmName) {
+          const matchedPm = team.find((t: any) => t.name?.toLowerCase().includes(updates.pmName.toLowerCase()));
+          if (matchedPm) updates.pmId = matchedPm.id;
+        } else if (updates.pmId && !team.some((t: any) => t.id === updates.pmId)) {
+          const matchedPm = team.find((t: any) => t.name?.toLowerCase().includes(updates.pmId.toLowerCase()));
+          if (matchedPm) updates.pmId = matchedPm.id;
+        }
+
+        // Resolve FA if name given
+        if (updates.faName) {
+          const matchedFa = team.find((t: any) => t.name?.toLowerCase().includes(updates.faName.toLowerCase()));
+          if (matchedFa) updates.faId = matchedFa.id;
+        } else if (updates.faId && !team.some((t: any) => t.id === updates.faId)) {
+          const matchedFa = team.find((t: any) => t.name?.toLowerCase().includes(updates.faId.toLowerCase()));
+          if (matchedFa) updates.faId = matchedFa.id;
+        }
+
+        // Handle stage change specifics
+        if (updates.stage && updates.stage !== currentProj.stage) {
+          if (!updates.stageStartDate) updates.stageStartDate = new Date().toISOString();
+          const history = Array.isArray(currentProj.history) ? [...currentProj.history] : [];
+          history.push({
+            stage: updates.stage,
+            startedAt: updates.stageStartDate,
+            updatedBy: req.headers['x-user-email'] || 'AI Agent MCP'
+          });
+          updates.history = history;
+
+          const stageLower = updates.stage.toLowerCase();
+          if (stageLower === 'done' || stageLower === 'completed') updates.isCompleted = true;
+          if (stageLower === 'churned') updates.isChurned = true;
+          if (stageLower === 'on hold') updates.isOnHold = true;
+        }
+
+        const updatedProj = { 
+          ...currentProj, 
+          ...updates, 
+          updated_at: new Date().toISOString() 
+        };
         projects[index] = updatedProj;
 
         await saveRtpAppState({ ...state, projects });
@@ -2293,12 +2398,124 @@ app.post('/api/mcp/call', async (req, res) => {
             user_email: req.headers['x-user-email'] || 'agent@gappify.com',
             user_name: req.headers['x-user-name'] || 'AI Agent',
             action: 'UPDATE_PROJECT_VIA_MCP',
-            details: `Updated project ${updatedProj.name || id} via MCP tool`,
+            details: `Updated project "${updatedProj.name}" (ID: ${updatedProj.id}) via MCP tool: ${Object.keys(updates).join(', ')}`,
             timestamp: new Date().toISOString()
           }
         });
 
-        result = updatedProj;
+        result = { success: true, project: updatedProj };
+        break;
+      }
+      case 'batch_update_projects': {
+        const { projects: projectUpdates, filter, updates: bulkUpdates } = args;
+        const state = await getRtpAppState();
+        const projects = [...(state.projects || [])];
+        const team = state.team || [];
+        const updatedProjectsList: any[] = [];
+
+        // Helper to normalize and apply single project updates
+        const applySingleUpdate = (currentProj: any, rawUpdates: any) => {
+          const updates: any = { ...rawUpdates };
+          delete updates.id;
+
+          if (updates.risk && !updates.riskLevel) updates.riskLevel = updates.risk;
+          if (updates.marketSegment && !updates.clientSize) updates.clientSize = updates.marketSegment;
+          if (updates.notes && !updates.currentSituation) updates.currentSituation = updates.notes;
+
+          if (updates.pmName) {
+            const matchedPm = team.find((t: any) => t.name?.toLowerCase().includes(updates.pmName.toLowerCase()));
+            if (matchedPm) updates.pmId = matchedPm.id;
+          } else if (updates.pmId && !team.some((t: any) => t.id === updates.pmId)) {
+            const matchedPm = team.find((t: any) => t.name?.toLowerCase().includes(updates.pmId.toLowerCase()));
+            if (matchedPm) updates.pmId = matchedPm.id;
+          }
+
+          if (updates.faName) {
+            const matchedFa = team.find((t: any) => t.name?.toLowerCase().includes(updates.faName.toLowerCase()));
+            if (matchedFa) updates.faId = matchedFa.id;
+          } else if (updates.faId && !team.some((t: any) => t.id === updates.faId)) {
+            const matchedFa = team.find((t: any) => t.name?.toLowerCase().includes(updates.faId.toLowerCase()));
+            if (matchedFa) updates.faId = matchedFa.id;
+          }
+
+          if (updates.stage && updates.stage !== currentProj.stage) {
+            if (!updates.stageStartDate) updates.stageStartDate = new Date().toISOString();
+            const history = Array.isArray(currentProj.history) ? [...currentProj.history] : [];
+            history.push({
+              stage: updates.stage,
+              startedAt: updates.stageStartDate,
+              updatedBy: req.headers['x-user-email'] || 'AI Agent MCP'
+            });
+            updates.history = history;
+
+            const stageLower = updates.stage.toLowerCase();
+            if (stageLower === 'done' || stageLower === 'completed') updates.isCompleted = true;
+            if (stageLower === 'churned') updates.isChurned = true;
+            if (stageLower === 'on hold') updates.isOnHold = true;
+          }
+
+          return { ...currentProj, ...updates, updated_at: new Date().toISOString() };
+        };
+
+        if (Array.isArray(projectUpdates) && projectUpdates.length > 0) {
+          // Process explicit array of project updates
+          projectUpdates.forEach((item: any) => {
+            if (!item.id && !item.name) return;
+            const query = String(item.id || item.name).trim().toLowerCase();
+            const idx = projects.findIndex((p: any) => 
+              p.id?.toLowerCase() === query || 
+              p.name?.toLowerCase() === query || 
+              (p.jiraKey && p.jiraKey.toLowerCase() === query)
+            );
+
+            if (idx !== -1) {
+              const updated = applySingleUpdate(projects[idx], item);
+              projects[idx] = updated;
+              updatedProjectsList.push(updated);
+            }
+          });
+        } else if (filter && bulkUpdates && typeof filter === 'object' && typeof bulkUpdates === 'object') {
+          // Process filter-based bulk update
+          projects.forEach((proj: any, idx: number) => {
+            let matches = true;
+            for (const [key, val] of Object.entries(filter)) {
+              if (proj[key] !== val && proj[key]?.toLowerCase?.() !== String(val).toLowerCase()) {
+                matches = false;
+                break;
+              }
+            }
+            if (matches) {
+              const updated = applySingleUpdate(proj, bulkUpdates);
+              projects[idx] = updated;
+              updatedProjectsList.push(updated);
+            }
+          });
+        } else {
+          return res.status(400).json({ 
+            error: 'batch_update_projects requires either an array of "projects" updates or a "filter" with "updates" object.' 
+          });
+        }
+
+        if (updatedProjectsList.length > 0) {
+          await saveRtpAppState({ ...state, projects });
+
+          await queryDb('gappify_audit_logs', 'insert', {
+            values: {
+              id: 'audit_' + Date.now(),
+              user_email: req.headers['x-user-email'] || 'agent@gappify.com',
+              user_name: req.headers['x-user-name'] || 'AI Agent',
+              action: 'BATCH_UPDATE_PROJECTS_VIA_MCP',
+              details: `Batch updated ${updatedProjectsList.length} project(s) via MCP: ${updatedProjectsList.map(p => p.name || p.id).join(', ')}`,
+              timestamp: new Date().toISOString()
+            }
+          });
+        }
+
+        result = { 
+          success: true, 
+          updated_count: updatedProjectsList.length, 
+          projects: updatedProjectsList 
+        };
         break;
       }
       case 'get_actions': {

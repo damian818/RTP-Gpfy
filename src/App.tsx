@@ -515,50 +515,51 @@ export default function App() {
   };
 
   // Persistence logic (Load)
-  useEffect(() => {
-    const loadData = async () => {
-      try {
-        const data = await api.getData();
-        const bkpPlans = await api.getBackupPlans();
-        // Filter out system stages from the matrix on load
-        const systemStages = ['On Hold', 'Churned', 'Done'];
-        const filteredMatrix = (data.matrix || []).filter(m => !systemStages.includes(m.stageName));
-        setProjects(data.projects);
-        setTeam(data.team);
-        setMatrix(filteredMatrix);
-        setHistory(data.history || []);
-        setBackupPlans(bkpPlans || []);
+  const loadAppData = async () => {
+    try {
+      const data = await api.getData();
+      const bkpPlans = await api.getBackupPlans();
+      // Filter out system stages from the matrix on load
+      const systemStages = ['On Hold', 'Churned', 'Done'];
+      const filteredMatrix = (data.matrix || []).filter(m => !systemStages.includes(m.stageName));
+      setProjects(data.projects);
+      setTeam(data.team);
+      setMatrix(filteredMatrix);
+      setHistory(data.history || []);
+      setBackupPlans(bkpPlans || []);
 
-        // Load global settings from Supabase
-        try {
-          const dbSettings = await api.getGlobalSettings();
-          if (dbSettings) {
-            applySettings(dbSettings);
-          } else {
-            // Fallback to local storage if global isn't fetched
-            const savedSettings = localStorage.getItem('global_settings') || localStorage.getItem('settings_damian@gappify.com');
-            if (savedSettings) {
-              const parsed = JSON.parse(savedSettings);
-              applySettings(parsed);
-              // Save to global if it was just loaded from local Fallback for the first time
-              if (isManager) {
-                api.saveGlobalSettings(parsed).catch(console.error);
-              }
+      // Load global settings from Supabase
+      try {
+        const dbSettings = await api.getGlobalSettings();
+        if (dbSettings) {
+          applySettings(dbSettings);
+        } else {
+          // Fallback to local storage if global isn't fetched
+          const savedSettings = localStorage.getItem('global_settings') || localStorage.getItem('settings_damian@gappify.com');
+          if (savedSettings) {
+            const parsed = JSON.parse(savedSettings);
+            applySettings(parsed);
+            // Save to global if it was just loaded from local Fallback for the first time
+            if (isManager) {
+              api.saveGlobalSettings(parsed).catch(console.error);
             }
           }
-        } catch (err) {
-          console.error('Failed to load global settings:', err);
         }
-
-        // Important: set isFirstLoad to false AFTER data is set to avoid immediate auto-save
-        setTimeout(() => setIsFirstLoad(false), 500);
-      } catch (error) {
-        console.error('Failed to load data:', error);
-      } finally {
-        setIsLoading(false);
+      } catch (err) {
+        console.error('Failed to load global settings:', err);
       }
-    };
-    loadData();
+
+      // Important: set isFirstLoad to false AFTER data is set to avoid immediate auto-save
+      setTimeout(() => setIsFirstLoad(false), 500);
+    } catch (error) {
+      console.error('Failed to load data:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAppData();
   }, [user?.email]);
 
   const applySettings = (parsed: UserSettings) => {
@@ -1176,7 +1177,7 @@ export default function App() {
 
             {activeTab === 'mcp' && (
               <div className="bg-white dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 lg:p-6 shadow-sm">
-                <McpIntegrationTab apiFetch={apiFetch} />
+                <McpIntegrationTab apiFetch={apiFetch} projects={projects} onProjectsUpdated={loadAppData} />
               </div>
             )}
 
