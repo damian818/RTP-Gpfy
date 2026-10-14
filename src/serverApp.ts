@@ -721,75 +721,67 @@ const defaultStatuses = [
 let rtpAppStateInMemory: any = null;
 let loadRtpAppStatePromise: Promise<any> | null = null;
 
-async function getRtpAppState(): Promise<{ team: any[], projects: any[], matrix: any[], statuses: any[] }> {
+async function getRtpAppState(): Promise<{ team: any[], projects: any[], matrix: any[], statuses: any[], history?: any[] }> {
+  try {
+    const url = process.env.VITE_SUPABASE_URL;
+    const key = process.env.VITE_SUPABASE_ANON_KEY;
+    if (url && key) {
+      const supabase = getSupabase();
+      if (supabase) {
+        const { data, error } = await supabase
+          .from('app_state')
+          .select('*')
+          .eq('id', 1)
+          .maybeSingle();
+        if (!error && data) {
+          rtpAppStateInMemory = {
+            team: Array.isArray(data.team) ? data.team : [],
+            projects: Array.isArray(data.projects) ? data.projects : [],
+            matrix: Array.isArray(data.matrix) ? data.matrix : [],
+            history: Array.isArray(data.history) ? data.history : [],
+            statuses: defaultStatuses
+          };
+          return rtpAppStateInMemory;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Could not fetch RTP state from Supabase:', err);
+  }
+
   if (rtpAppStateInMemory) {
     return rtpAppStateInMemory;
   }
-  if (loadRtpAppStatePromise) {
-    return loadRtpAppStatePromise;
-  }
 
-  loadRtpAppStatePromise = (async () => {
-    try {
-      const url = process.env.VITE_SUPABASE_URL;
-      const key = process.env.VITE_SUPABASE_ANON_KEY;
-      if (url && key) {
-        const supabase = getSupabase();
-        if (supabase) {
-          const { data, error } = await supabase
-            .from('app_state')
-            .select('*')
-            .eq('id', 1)
-            .maybeSingle();
-          if (!error && data) {
-            rtpAppStateInMemory = {
-              team: Array.isArray(data.team) ? data.team : [],
-              projects: Array.isArray(data.projects) ? data.projects : [],
-              matrix: Array.isArray(data.matrix) ? data.matrix : [],
-              statuses: Array.isArray(data.statuses) ? data.statuses : defaultStatuses
-            };
-            return rtpAppStateInMemory;
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('Could not fetch RTP state from Supabase:', err);
-    }
-
-    // Fallback to local db.json
-    try {
-      const dbPath = getWritablePath('db.json');
-      if (fs.existsSync(dbPath)) {
-        const content = fs.readFileSync(dbPath, 'utf8');
-        const db = JSON.parse(content);
-        rtpAppStateInMemory = {
-          team: Array.isArray(db.team) ? db.team : [],
-          projects: Array.isArray(db.projects) ? db.projects : [],
-          matrix: Array.isArray(db.matrix) ? db.matrix : [],
-          statuses: Array.isArray(db.statuses) ? db.statuses : defaultStatuses
-        };
-        return rtpAppStateInMemory;
-      }
-    } catch (err) {
-      console.warn('Could not read db.json:', err);
-    }
-
-    rtpAppStateInMemory = { team: [], projects: [], matrix: [], statuses: defaultStatuses };
-    return rtpAppStateInMemory;
-  })();
-
+  // Fallback to local db.json
   try {
-    return await loadRtpAppStatePromise;
-  } finally {
-    loadRtpAppStatePromise = null;
+    const dbPath = getWritablePath('db.json');
+    if (fs.existsSync(dbPath)) {
+      const content = fs.readFileSync(dbPath, 'utf8');
+      const db = JSON.parse(content);
+      rtpAppStateInMemory = {
+        team: Array.isArray(db.team) ? db.team : [],
+        projects: Array.isArray(db.projects) ? db.projects : [],
+        matrix: Array.isArray(db.matrix) ? db.matrix : [],
+        history: Array.isArray(db.history) ? db.history : [],
+        statuses: Array.isArray(db.statuses) ? db.statuses : defaultStatuses
+      };
+      return rtpAppStateInMemory;
+    }
+  } catch (err) {
+    console.warn('Could not read db.json:', err);
   }
+
+  rtpAppStateInMemory = { team: [], projects: [], matrix: [], history: [], statuses: defaultStatuses };
+  return rtpAppStateInMemory;
 }
 
-async function saveRtpAppState(state: { team: any[], projects: any[], matrix: any[], statuses?: any[] }) {
+async function saveRtpAppState(state: { team: any[], projects: any[], matrix: any[], statuses?: any[], history?: any[] }) {
   rtpAppStateInMemory = {
     team: state.team || [],
     projects: state.projects || [],
     matrix: state.matrix || [],
+    history: state.history || (rtpAppStateInMemory ? rtpAppStateInMemory.history : []),
     statuses: state.statuses || (rtpAppStateInMemory ? rtpAppStateInMemory.statuses : defaultStatuses)
   };
 
@@ -799,10 +791,23 @@ async function saveRtpAppState(state: { team: any[], projects: any[], matrix: an
     if (url && key) {
       const supabase = getSupabase();
       if (supabase) {
+        // Only include columns that exist in the Supabase app_state table schema: id, team, projects, matrix, history, updated_at
+        const dbPayload = {
+          id: 1,
+          team: state.team || [],
+          projects: state.projects || [],
+          matrix: state.matrix || [],
+          history: state.history || (rtpAppStateInMemory ? rtpAppStateInMemory.history : []),
+          updated_at: new Date().toISOString()
+        };
         const { error } = await supabase
           .from('app_state')
-          .upsert({ id: 1, ...state, updated_at: new Date().toISOString() }, { onConflict: 'id' });
-        if (!error) return true;
+          .upsert(dbPayload, { onConflict: 'id' });
+        if (error) {
+          console.error('Could not save RTP state to Supabase:', error.message || error);
+        } else {
+          return true;
+        }
       }
     }
   } catch (err) {

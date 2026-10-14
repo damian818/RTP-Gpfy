@@ -2108,6 +2108,7 @@ export function ProjectManager({ projects, teamMembers, forecasts, onUpdateProje
                      </td>
                      <td className="p-1 px-1.5">
                        <input 
+                         key={`${p.id}_${p.currentSituation || ''}`}
                          type="text" 
                          defaultValue={p.currentSituation || ''} 
                          onBlur={e => handleCurrentSituationBlur(p.id, p.currentSituation, e.target.value)} 
